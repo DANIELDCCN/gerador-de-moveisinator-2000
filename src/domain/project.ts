@@ -106,12 +106,16 @@ export function generateProject(
 
   const slideLabel = config.slideTypes.find((type) => type.id === input.slideTypeId)?.label ?? "Corrediça"
   const projectName = input.projectName.trim() || "Gaveteiro"
+  const construction =
+    input.columnCount === 2
+      ? `${config.constructionSummary} Duas colunas de gavetas, com a mesma quantidade em cada uma, separadas por uma divisória reta entre o tampo e a base.`
+      : config.constructionSummary
 
   const project: FurnitureProject = {
     input,
     projectName,
     slideLabel,
-    construction: config.constructionSummary,
+    construction,
     derived,
     parts,
     groups: groupParts(parts),

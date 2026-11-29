@@ -23,7 +23,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
 import { CARPENTRY } from "../config/carpentry"
 import type { FurnitureProject } from "../domain/types"
 
-type Pattern = "plain" | "diag" | "horiz" | "dots" | "vert"
+type Pattern = "plain" | "diag" | "horiz" | "dots" | "vert" | "cross"
 
 interface Piece {
   group: Group
@@ -182,6 +182,7 @@ export function Viewer3D({ project }: { project: FurnitureProject }) {
       <ul className="swatches">
         <Swatch pattern="plain" label="Caixa: laterais, tampo e base, só o contorno" />
         <Swatch pattern="vert" label="Roda-pé: listras verticais" />
+        {project.input.columnCount === 2 ? <Swatch pattern="cross" label="Divisória: linhas cruzadas" /> : null}
         <Swatch pattern="dots" label="Painel traseiro e fundos: pontos" />
         <Swatch pattern="diag" label="Frente da gaveta: diagonal" />
         <Swatch pattern="horiz" label="Caixa da gaveta: listras horizontais" />
@@ -206,6 +207,14 @@ function SwatchShape({ pattern }: { pattern: Pattern }) {
   if (pattern === "diag") return <path d="M0,48 L48,0 M0,24 L24,0 M24,48 L48,24" stroke="#161616" strokeWidth="2" fill="#fbf7ef" />
   if (pattern === "horiz") return <path d="M0,12 H48 M0,24 H48 M0,36 H48" stroke="#161616" strokeWidth="2" fill="#fbf7ef" />
   if (pattern === "vert") return <path d="M12,0 V48 M24,0 V48 M36,0 V48" stroke="#161616" strokeWidth="2" fill="#fbf7ef" />
+  if (pattern === "cross") {
+    return (
+      <g>
+        <rect width="48" height="48" fill="#fbf7ef" />
+        <path d="M0,0 L48,48 M48,0 L0,48" stroke="#161616" strokeWidth="2" />
+      </g>
+    )
+  }
   if (pattern === "dots") {
     return (
       <g fill="#161616">
@@ -287,52 +296,66 @@ function buildPieces(project: FurnitureProject, root: Group): Piece[] {
     )
   }
 
-  derived.slideCenterFromFloorMm.forEach((center, index) => {
-    const boxBottom = center - derived.boxHeightMm / 2
-    const frontBottom = boxBottom - (derived.frontHeightMm - derived.boxHeightMm) / 2
-    const forward = -80 * (index + 1)
-    const x0 = thickness + input.slideClearancePerSideMm
+  if (input.columnCount === 2) {
+    const dividerHeight = derived.openingHeightMm
     add(
-      [derived.frontWidthMm, derived.frontHeightMm, thickness],
-      [thickness + input.drawerGapMm + derived.frontWidthMm / 2, frontBottom + derived.frontHeightMm / 2, thickness / 2],
-      [0, 0, forward - 50],
-      "diag",
+      [thickness, dividerHeight, sideDepth],
+      [thickness + derived.columnInnerWidthMm + thickness / 2, plinth + thickness + dividerHeight / 2, sideDepth / 2],
+      [0, 30, 20],
+      "cross",
     )
-    add(
-      [thickness, derived.boxHeightMm, derived.boxDepthMm],
-      [x0 + thickness / 2, center, thickness + derived.boxDepthMm / 2],
-      [0, 0, forward],
-      "horiz",
-    )
-    add(
-      [thickness, derived.boxHeightMm, derived.boxDepthMm],
-      [x0 + derived.boxOuterWidthMm - thickness / 2, center, thickness + derived.boxDepthMm / 2],
-      [0, 0, forward],
-      "horiz",
-    )
-    add(
-      [derived.boxInnerWidthMm, derived.boxHeightMm, thickness],
-      [x0 + thickness + derived.boxInnerWidthMm / 2, center, thickness + thickness / 2],
-      [0, 0, forward],
-      "horiz",
-    )
-    add(
-      [derived.boxInnerWidthMm, derived.boxHeightMm, thickness],
-      [x0 + thickness + derived.boxInnerWidthMm / 2, center, thickness + derived.boxDepthMm - thickness / 2],
-      [0, 0, forward],
-      "horiz",
-    )
-    add(
-      [derived.boxInnerWidthMm, back, derived.boxInnerDepthMm],
-      [
-        x0 + thickness + derived.boxInnerWidthMm / 2,
-        boxBottom + back / 2,
-        thickness + thickness + derived.boxInnerDepthMm / 2,
-      ],
-      [0, 0, forward],
-      "dots",
-    )
-  })
+  }
+
+  for (let column = 0; column < input.columnCount; column += 1) {
+    const left = thickness + column * (derived.columnInnerWidthMm + thickness)
+    const xShift = input.columnCount === 1 ? 0 : column === 0 ? -80 : 80
+    derived.slideCenterFromFloorMm.forEach((center, index) => {
+      const boxBottom = center - derived.boxHeightMm / 2
+      const frontBottom = boxBottom - (derived.frontHeightMm - derived.boxHeightMm) / 2
+      const forward = -80 * (index + 1)
+      const x0 = left + input.slideClearancePerSideMm
+      add(
+        [derived.frontWidthMm, derived.frontHeightMm, thickness],
+        [left + input.drawerGapMm + derived.frontWidthMm / 2, frontBottom + derived.frontHeightMm / 2, thickness / 2],
+        [xShift, 0, forward - 50],
+        "diag",
+      )
+      add(
+        [thickness, derived.boxHeightMm, derived.boxDepthMm],
+        [x0 + thickness / 2, center, thickness + derived.boxDepthMm / 2],
+        [xShift, 0, forward],
+        "horiz",
+      )
+      add(
+        [thickness, derived.boxHeightMm, derived.boxDepthMm],
+        [x0 + derived.boxOuterWidthMm - thickness / 2, center, thickness + derived.boxDepthMm / 2],
+        [xShift, 0, forward],
+        "horiz",
+      )
+      add(
+        [derived.boxInnerWidthMm, derived.boxHeightMm, thickness],
+        [x0 + thickness + derived.boxInnerWidthMm / 2, center, thickness + thickness / 2],
+        [xShift, 0, forward],
+        "horiz",
+      )
+      add(
+        [derived.boxInnerWidthMm, derived.boxHeightMm, thickness],
+        [x0 + thickness + derived.boxInnerWidthMm / 2, center, thickness + derived.boxDepthMm - thickness / 2],
+        [xShift, 0, forward],
+        "horiz",
+      )
+      add(
+        [derived.boxInnerWidthMm, back, derived.boxInnerDepthMm],
+        [
+          x0 + thickness + derived.boxInnerWidthMm / 2,
+          boxBottom + back / 2,
+          thickness + thickness + derived.boxInnerDepthMm / 2,
+        ],
+        [xShift, 0, forward],
+        "dots",
+      )
+    })
+  }
 
   return pieces
 }
@@ -370,6 +393,15 @@ function makeMap(pattern: Pattern, size: [number, number, number]): CanvasTextur
       context.lineTo(x, 128)
       context.stroke()
     }
+  } else if (pattern === "cross") {
+    context.beginPath()
+    for (let offset = -128; offset < 256; offset += 22) {
+      context.moveTo(offset, 0)
+      context.lineTo(offset + 128, 128)
+      context.moveTo(offset, 128)
+      context.lineTo(offset + 128, 0)
+    }
+    context.stroke()
   } else {
     for (let y = 12; y < 128; y += 22) {
       for (let x = 12; x < 128; x += 22) {

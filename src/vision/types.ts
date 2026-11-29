@@ -7,7 +7,10 @@
 export interface GeminiFurnitureReading {
   isFurniture: boolean
   furnitureType: string
+  /** Gavetas empilhadas em cada coluna. Não é a soma das colunas. */
   drawerCount: number | null
+  /** 1 ou 2 quando a foto mostra. null se não deu para ver. */
+  columnCount: number | null
   doorCount: number | null
   /** Números relativos, não milímetros. */
   proportions: { height: number; width: number; depth: number } | null

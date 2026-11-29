@@ -86,11 +86,64 @@ describe("gaveteiro 900 × 600 × 450, 4 gavetas, MDF 15", () => {
   })
 })
 
+describe("cômoda 2 colunas × 3 gavetas", () => {
+  const project = projectOf({
+    ...SAMPLE_INPUT,
+    projectName: "Cômoda de 2 colunas",
+    heightMm: 800,
+    widthMm: 1400,
+    depthMm: 480,
+    drawerCount: 3,
+    columnCount: 2,
+  })
+
+  it("divide o vão, corta uma divisória e seis gavetas", () => {
+    expect(project.derived.columnInnerWidthMm).toBe(677.5)
+    expect(project.derived.totalDrawerCount).toBe(6)
+    expect(project.derived.frontWidthMm).toBe(671.5)
+    expect(project.derived.frontHeightMm).toBe(226)
+    expect(project.derived.openingHeightMm).toBe(690)
+    expect(project.derived.slideLengthMm).toBe(450)
+    const divider = project.parts.filter((part) => part.role === "divider")
+    expect(divider).toEqual([
+      expect.objectContaining({ id: "DV", name: "Divisória", aMm: 690, bMm: 477, thicknessMm: 15 }),
+    ])
+    expect(project.parts.filter((part) => part.role === "drawer-front")).toHaveLength(6)
+    expect(project.parts.filter((part) => part.id.startsWith("G"))).toHaveLength(30)
+    expect(project.bom.find((line) => line.id === "slides")?.quantity).toBe(6)
+    const top = project.parts.find((part) => part.id === "TP")
+    expect(top?.aMm).toBe(project.derived.innerWidthMm)
+    expect(findPackingProblems(project.sheets)).toEqual([])
+    expect(project.sheets.reduce((sum, sheet) => sum + sheet.placements.length, 0)).toBe(project.parts.length)
+    expect(project.steps.some((step) => step.id === "divider")).toBe(true)
+  })
+
+  it("mantém o kerf quando a largura é 1200 mm", () => {
+    const narrow = projectOf({
+      ...SAMPLE_INPUT,
+      heightMm: 800,
+      widthMm: 1200,
+      depthMm: 480,
+      drawerCount: 3,
+      columnCount: 2,
+    })
+    expect(findPackingProblems(narrow.sheets)).toEqual([])
+    expect(narrow.parts.filter((part) => part.role === "divider")).toHaveLength(1)
+    expect(narrow.derived.totalDrawerCount).toBe(6)
+  })
+})
+
 describe("validação", () => {
   it("recusa corrediça maior que o vão", () => {
     const result = generateProject({ ...SAMPLE_INPUT, slideLengthMm: 550 })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.errors.some((error) => error.field === "slideLengthMm")).toBe(true)
+  })
+
+  it("recusa 3 colunas", () => {
+    const result = generateProject({ ...SAMPLE_INPUT, columnCount: 3 })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.errors.some((error) => error.field === "columnCount")).toBe(true)
   })
 
   it("recusa gavetas demais para a altura", () => {

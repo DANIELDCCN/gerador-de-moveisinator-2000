@@ -165,11 +165,13 @@ function place(sheet: WorkingSheet, part: PackablePart, spot: Candidate, kerfMm:
     rotated: spot.rotated,
     thicknessMm: part.thicknessMm,
   })
+  // A folga da serra vale dos quatro lados. Sem isso, uma peça colocada
+  // acima ou à esquerda de outra encosta com menos kerf do que o pedido.
   sheet.free = splitFree(sheet.free, {
-    x: spot.x,
-    y: spot.y,
-    w: spot.w + kerfMm,
-    h: spot.h + kerfMm,
+    x: spot.x - kerfMm,
+    y: spot.y - kerfMm,
+    w: spot.w + 2 * kerfMm,
+    h: spot.h + 2 * kerfMm,
   })
 }
 

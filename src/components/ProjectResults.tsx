@@ -15,8 +15,8 @@ export function ProjectResults({ project }: { project: FurnitureProject }) {
         <div>
           <h2>{project.projectName}</h2>
           <p>
-            {formatMm(input.heightMm)} × {formatMm(input.widthMm)} × {formatMm(input.depthMm)}. {input.drawerCount}{" "}
-            {input.drawerCount === 1 ? "gaveta" : "gavetas"}. {project.slideLabel} de {formatMm(derived.slideLengthMm)}.
+            {formatMm(input.heightMm)} × {formatMm(input.widthMm)} × {formatMm(input.depthMm)}. {drawerSummary(input, derived.totalDrawerCount)}{" "}
+            {project.slideLabel} de {formatMm(derived.slideLengthMm)}.
           </p>
         </div>
         <button
@@ -56,7 +56,15 @@ export function ProjectResults({ project }: { project: FurnitureProject }) {
             value={`${formatNumber(project.edgeBand.purchaseMeters)} m`}
             note={`rolo de ${formatNumber(project.edgeBand.widthMm)} mm`}
           />
-          <Stat label="Pares de corrediça" value={String(input.drawerCount)} note={formatMm(derived.slideLengthMm)} />
+          <Stat
+            label="Pares de corrediça"
+            value={String(derived.totalDrawerCount)}
+            note={
+              input.columnCount === 2
+                ? `${formatMm(derived.slideLengthMm)}, ${input.drawerCount} por coluna`
+                : formatMm(derived.slideLengthMm)
+            }
+          />
         </div>
         <p>{project.construction}</p>
         <details>
@@ -196,6 +204,12 @@ function Stat({ label, value, note }: { label: string; value: string; note: stri
       <p className="stat-note">{note}</p>
     </article>
   )
+}
+
+function drawerSummary(input: FurnitureProject["input"], total: number): string {
+  const noun = total === 1 ? "gaveta" : "gavetas"
+  if (input.columnCount === 1) return `${total} ${noun}.`
+  return `${total} ${noun} em 2 colunas, ${input.drawerCount} por coluna.`
 }
 
 function sheetSummary(project: FurnitureProject): string {
