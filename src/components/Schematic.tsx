@@ -15,16 +15,25 @@ export function Schematic({ project }: Props) {
   const gap = input.drawerGapMm
   const pad = 120
 
-  const fronts = Array.from({ length: input.drawerCount }, (_, fromBottom) => {
-    const bottom = plinth + thickness + gap + fromBottom * (derived.frontHeightMm + gap)
-    return {
-      bottom,
-      label: `${input.drawerCount - fromBottom} de cima`,
-    }
-  })
+  const fronts = Array.from({ length: input.columnCount }, (_, column) =>
+    Array.from({ length: input.drawerCount }, (_, fromBottom) => {
+      const bottom = plinth + thickness + gap + fromBottom * (derived.frontHeightMm + gap)
+      const rowFromTop = input.drawerCount - fromBottom
+      return {
+        column,
+        bottom,
+        label: input.columnCount === 1 ? `${rowFromTop} de cima` : `${rowFromTop} de cima`,
+        columnLabel: `coluna ${column + 1}`,
+      }
+    }),
+  ).flat()
 
-  const frontLabel = `Fachada do gaveteiro, ${formatMm(width)} por ${formatMm(height)}. ${input.drawerCount} frentes embutidas com folga de ${formatMm(gap)}.`
-  const sideLabel = `Corte lateral. Profundidade externa ${formatMm(depth)}, gaveta com ${formatMm(derived.boxDepthMm)} e folga atrás de ${formatMm(derived.rearClearanceMm)}.`
+  const columnSentence =
+    input.columnCount === 1
+      ? `${input.drawerCount} frentes em 1 coluna`
+      : `${derived.totalDrawerCount} frentes em 2 colunas, ${input.drawerCount} por coluna, com divisória no centro`
+  const frontLabel = `Fachada do gaveteiro, ${formatMm(width)} por ${formatMm(height)}. ${columnSentence}, embutidas com folga de ${formatMm(gap)}.`
+  const sideLabel = `Corte lateral. Profundidade externa ${formatMm(depth)}, gaveta com ${formatMm(derived.boxDepthMm)} e folga atrás de ${formatMm(derived.rearClearanceMm)}.${input.columnCount === 2 ? " As duas colunas têm a mesma profundidade." : ""}`
 
   return (
     <div className="schematic">
@@ -48,7 +57,11 @@ export function Schematic({ project }: Props) {
             vertical
           />
         </svg>
-        <figcaption>Fachada. A medida de fora está nas cotas; a tabela lista cada peça.</figcaption>
+        <figcaption>
+          {input.columnCount === 2
+            ? "Fachada. Texto coluna 1 e coluna 2 marca cada lado. A faixa com X no centro é a divisória. A cota é a medida de fora."
+            : "Fachada. A medida de fora está nas cotas; a tabela lista cada peça."}
+        </figcaption>
       </figure>
       <figure>
         <svg viewBox={`0 0 ${depth + pad * 2} ${height + pad * 2}`} role="img" aria-label={sideLabel}>
@@ -64,15 +77,27 @@ export function Schematic({ project }: Props) {
         </svg>
         <figcaption>
           Corte lateral. Frente à esquerda, painel traseiro à direita. Todas as gavetas têm a mesma profundidade.
+          {input.columnCount === 2 ? " O corte passa por uma coluna; a outra é igual." : ""}
         </figcaption>
       </figure>
       <dl className="measures">
         <Measure term="Vão interno" value={`${formatMm(derived.innerWidthMm)} × ${formatMm(derived.openingHeightMm)} × ${formatMm(derived.openingDepthMm)}`} />
-        <Measure term="Frente" value={`${formatMm(derived.frontWidthMm)} × ${formatMm(derived.frontHeightMm)}`} />
+        <Measure
+          term="Colunas"
+          value={
+            input.columnCount === 1
+              ? "1 coluna, sem divisória"
+              : `2 colunas, divisória ${formatMm(derived.openingHeightMm)} × ${formatMm(derived.sideDepthMm)}`
+          }
+        />
+        <Measure term="Frente de cada gaveta" value={`${formatMm(derived.frontWidthMm)} × ${formatMm(derived.frontHeightMm)}`} />
         <Measure term="Caixa da gaveta" value={`${formatMm(derived.boxOuterWidthMm)} × ${formatMm(derived.boxHeightMm)} × ${formatMm(derived.boxDepthMm)}`} />
         <Measure term="Folga atrás" value={formatMm(derived.rearClearanceMm)} />
       </dl>
-      <h3>Centro da corrediça, a partir do piso</h3>
+      <h3>
+        Centro da corrediça, a partir do piso
+        {input.columnCount === 2 ? ". A mesma altura vale nas duas colunas" : ""}
+      </h3>
       <ol className="heights">
         {derived.slideCenterFromFloorMm.map((center, index) => (
           <li key={center}>
@@ -104,11 +129,12 @@ function FurnitureFront({
 }: {
   project: FurnitureProject
   pad: number
-  fronts: Array<{ bottom: number; label: string }>
+  fronts: Array<{ column: number; bottom: number; label: string; columnLabel: string }>
 }) {
   const { input, derived } = project
   const y = (fromFloor: number, size = 0) => pad + input.heightMm - fromFloor - size
   const thickness = input.thicknessMm
+  const columnInner = derived.columnInnerWidthMm
   return (
     <g>
       <HatchDefs prefix="front" />
@@ -137,26 +163,44 @@ function FurnitureFront({
           fill="url(#front-dots)"
         />
       ) : null}
-      {fronts.map((front) => (
-        <g key={front.label}>
+      {input.columnCount === 2 ? (
+        <g>
           <rect
-            x={pad + thickness + input.drawerGapMm}
-            y={y(front.bottom, derived.frontHeightMm)}
-            width={derived.frontWidthMm}
-            height={derived.frontHeightMm}
-            fill="url(#front-diag)"
+            x={pad + thickness + columnInner}
+            y={y(derived.plinthHeightMm + thickness, derived.openingHeightMm)}
+            width={thickness}
+            height={derived.openingHeightMm}
+            fill="url(#front-cross)"
           />
           <text
-            x={pad + input.widthMm / 2}
-            y={y(front.bottom, derived.frontHeightMm) + derived.frontHeightMm / 2}
+            x={pad + thickness + columnInner + thickness / 2}
+            y={pad - 36}
             textAnchor="middle"
-            dominantBaseline="middle"
             className="draw-label"
           >
-            {front.label}
+            divisória
           </text>
         </g>
-      ))}
+      ) : null}
+      {fronts.map((front) => {
+        const left = pad + thickness + front.column * (columnInner + thickness) + input.drawerGapMm
+        const center = left + derived.frontWidthMm / 2
+        const top = y(front.bottom, derived.frontHeightMm)
+        return (
+          <g key={`${front.columnLabel}-${front.label}`}>
+            <rect
+              x={left}
+              y={top}
+              width={derived.frontWidthMm}
+              height={derived.frontHeightMm}
+              fill="url(#front-diag)"
+            />
+            <text x={center} y={top + derived.frontHeightMm / 2} textAnchor="middle" dominantBaseline="middle" className="draw-label">
+              {input.columnCount === 2 ? `${front.columnLabel}, ${front.label}` : front.label}
+            </text>
+          </g>
+        )
+      })}
     </g>
   )
 }
@@ -236,6 +280,10 @@ function HatchDefs({ prefix }: { prefix: string }) {
       <pattern id={`${prefix}-dots`} patternUnits="userSpaceOnUse" width="14" height="14">
         <rect width="14" height="14" fill="#fbf7ef" />
         <circle cx="4" cy="4" r="1.5" fill="#161616" />
+      </pattern>
+      <pattern id={`${prefix}-cross`} patternUnits="userSpaceOnUse" width="14" height="14">
+        <rect width="14" height="14" fill="#fbf7ef" />
+        <path d="M0,0 L14,14 M14,0 L0,14" stroke="#161616" strokeWidth="1.4" />
       </pattern>
     </defs>
   )

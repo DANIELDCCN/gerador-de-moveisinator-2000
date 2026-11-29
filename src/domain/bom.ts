@@ -28,14 +28,23 @@ export function handlesForProject(frontWidthMm: number, drawerCount: number, con
   return drawerCount * perDrawer
 }
 
+function carcassScrewDetail(input: GaveteiroInput, config: CarpentryConfig): string {
+  const divider = input.columnCount === 2 ? " Inclui a divisória no tampo e na base." : ""
+  if (config.cornerFastener === "parafuso") {
+    return `Cantos da caixa (tampo e base nas laterais) e quadro do roda-pé, com cola.${divider}`
+  }
+  return `Quadro do roda-pé. Os cantos da caixa usam minifix.${divider}`
+}
+
 function glueMeters(input: GaveteiroInput, derived: DerivedDimensions): number {
   let mm = 4 * derived.sideDepthMm
+  if (input.columnCount === 2) mm += 2 * derived.sideDepthMm
   if (input.plinthEnabled) {
     mm += 4 * derived.plinthHeightMm
     mm += 2 * derived.innerWidthMm
   }
-  mm += input.drawerCount * 4 * derived.boxHeightMm
-  mm += input.drawerCount * 2 * (derived.boxInnerWidthMm + derived.boxInnerDepthMm)
+  mm += derived.totalDrawerCount * 4 * derived.boxHeightMm
+  mm += derived.totalDrawerCount * 2 * (derived.boxInnerWidthMm + derived.boxInnerDepthMm)
   return mm / 1000
 }
 
@@ -87,7 +96,11 @@ export function buildBom(
     ? 4 * config.plinthScrewsPerCorner +
       2 * screwsAlong(derived.innerWidthMm, config.screwSpacingMm, config.minScrewsPerJoint)
     : 0
-  const structuralScrews = carcassScrews + plinthScrews
+  const dividerScrews =
+    input.columnCount === 2
+      ? 2 * screwsAlong(derived.sideDepthMm, config.screwSpacingMm, config.minScrewsPerJoint)
+      : 0
+  const structuralScrews = carcassScrews + plinthScrews + dividerScrews
   if (structuralScrews > 0) {
     lines.push({
       id: "carcass-screws",
@@ -95,10 +108,7 @@ export function buildBom(
       quantity: structuralScrews,
       unit: "un",
       quantityLabel: String(structuralScrews),
-      detail:
-        config.cornerFastener === "parafuso"
-          ? "Cantos da caixa (tampo e base nas laterais) e quadro do roda-pé, com cola."
-          : "Quadro do roda-pé. Os cantos da caixa usam minifix.",
+      detail: carcassScrewDetail(input, config),
       includedWith: null,
     })
   }
@@ -139,7 +149,7 @@ export function buildBom(
   })
 
   const drawerScrews =
-    input.drawerCount *
+    derived.totalDrawerCount *
     (4 * config.screwsPerDrawerCorner + config.screwsPerDrawerBottom + config.screwsPerDrawerFront)
   lines.push({
     id: "drawer-screws",
@@ -155,14 +165,17 @@ export function buildBom(
   lines.push({
     id: "slides",
     item: `Corrediça ${slideType?.label ?? "telescópica"}, ${formatNumber(derived.slideLengthMm)} mm`,
-    quantity: input.drawerCount,
-    unit: input.drawerCount === 1 ? "par" : "pares",
-    quantityLabel: String(input.drawerCount),
-    detail: "Um par por gaveta.",
+    quantity: derived.totalDrawerCount,
+    unit: derived.totalDrawerCount === 1 ? "par" : "pares",
+    quantityLabel: String(derived.totalDrawerCount),
+    detail:
+      input.columnCount === 2
+        ? `Um par por gaveta. ${input.drawerCount} gavetas em cada uma das 2 colunas.`
+        : "Um par por gaveta.",
     includedWith: null,
   })
 
-  const slideScrews = input.drawerCount * 2 * config.screwsPerSlide
+  const slideScrews = derived.totalDrawerCount * 2 * config.screwsPerSlide
   lines.push({
     id: "slide-screws",
     item: "Parafuso de corrediça",
@@ -173,8 +186,8 @@ export function buildBom(
     includedWith: "par de corrediças",
   })
 
-  const handles = handlesForProject(derived.frontWidthMm, input.drawerCount, config)
-  const perDrawer = input.drawerCount > 0 ? handles / input.drawerCount : 0
+  const handles = handlesForProject(derived.frontWidthMm, derived.totalDrawerCount, config)
+  const perDrawer = derived.totalDrawerCount > 0 ? handles / derived.totalDrawerCount : 0
   lines.push({
     id: "handles",
     item: "Puxador",

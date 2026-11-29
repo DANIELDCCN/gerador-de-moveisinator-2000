@@ -26,8 +26,11 @@ export function buildSteps(
   steps.push({
     id: "edge",
     title: "Aplicar a fita de borda",
-    body: "Fite a borda da frente e o topo das laterais, a borda da frente do tampo e da base, o contorno das frentes e o topo das laterais da gaveta. Traseiro, fundos e roda-pé ficam sem fita. Apare a sobra com cuidado para não cavar o MDF.",
-    pieces: ["L1", "L2", "TP", "BS", "Frentes", "Laterais de gaveta"],
+    body:
+      input.columnCount === 2
+        ? "Fite a borda da frente e o topo das laterais, a borda da frente da divisória, a borda da frente do tampo e da base, o contorno das frentes e o topo das laterais da gaveta. Traseiro, fundos e roda-pé ficam sem fita. Apare a sobra com cuidado para não cavar o MDF."
+        : "Fite a borda da frente e o topo das laterais, a borda da frente do tampo e da base, o contorno das frentes e o topo das laterais da gaveta. Traseiro, fundos e roda-pé ficam sem fita. Apare a sobra com cuidado para não cavar o MDF.",
+    pieces: input.columnCount === 2 ? ["L1", "L2", "DV", "TP", "BS", "Frentes", "Laterais de gaveta"] : ["L1", "L2", "TP", "BS", "Frentes", "Laterais de gaveta"],
     hardware: ["Fita de borda", "Ferro ou coladeira"],
   })
 
@@ -54,6 +57,16 @@ export function buildSteps(
         : [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
   })
 
+  if (input.columnCount === 2) {
+    steps.push({
+      id: "divider",
+      title: "Colocar a divisória",
+      body: `Apoie a divisória no centro da base, entre as laterais, antes de fechar o tampo. Ela mede ${formatMm(derived.openingHeightMm)} de altura por ${formatMm(derived.sideDepthMm)} de profundidade e separa as duas colunas, com ${input.drawerCount} gavetas de cada lado. A peça é reta: sem entalhe e sem curva. O tampo desce sobre a borda de cima; aí se esquadreja e se parafusa.`,
+      pieces: ["DV", "TP", "BS"],
+      hardware: [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
+    })
+  }
+
   steps.push({
     id: "top",
     title: "Fixar o tampo",
@@ -76,18 +89,26 @@ export function buildSteps(
   const heightLines = derived.slideCenterFromFloorMm
     .map((height, index) => `G${index + 1} (de cima): centro da corrediça a ${formatMm(height)} do piso`)
     .join(". ")
+  const slideWhere =
+    input.columnCount === 2
+      ? `Marque o centro de cada ${slideName.toLowerCase()} na lateral e nas duas faces da divisória, na mesma altura em cada coluna`
+      : `Marque o centro de cada ${slideName.toLowerCase()} nas duas laterais, na mesma altura`
+  const slideMount =
+    input.columnCount === 2
+      ? "Na coluna da esquerda, um lado vai na lateral e o outro na divisória. Na coluna da direita, o mesmo, do outro lado da divisória."
+      : "A corrediça é parafusada na face interna da lateral."
 
   steps.push({
     id: "slide-marks",
-    title: "Marcar e fixar as corrediças nas laterais",
-    body: `O vão interno tem ${formatMm(derived.openingHeightMm)} de altura para ${input.drawerCount} frentes de ${formatMm(derived.frontHeightMm)}, com folga de ${formatMm(input.drawerGapMm)}. A caixa tem ${formatMm(derived.boxHeightMm)} de altura e fica centrada atrás da frente. Marque o centro de cada ${slideName.toLowerCase()} nas duas laterais, na mesma altura: ${heightLines}. A corrediça é parafusada na face interna da lateral. A folga de ${formatMm(input.slideClearancePerSideMm)} por lado já foi descontada na largura da gaveta.`,
-    pieces: ["L1", "L2"],
-    hardware: [`${input.drawerCount} pares de corrediça de ${formatMm(derived.slideLengthMm)}`],
+    title: input.columnCount === 2 ? "Marcar e fixar as corrediças nas laterais e na divisória" : "Marcar e fixar as corrediças nas laterais",
+    body: `O vão interno tem ${formatMm(derived.openingHeightMm)} de altura para ${input.drawerCount} frentes por coluna, de ${formatMm(derived.frontHeightMm)}, com folga de ${formatMm(input.drawerGapMm)}. ${input.columnCount === 2 ? `São ${derived.totalDrawerCount} gavetas no total, ${input.drawerCount} em cada coluna. ` : ""}A caixa tem ${formatMm(derived.boxHeightMm)} de altura e fica centrada atrás da frente. ${slideWhere}: ${heightLines}. ${slideMount} A folga de ${formatMm(input.slideClearancePerSideMm)} por lado já foi descontada na largura da gaveta.`,
+    pieces: input.columnCount === 2 ? ["L1", "L2", "DV"] : ["L1", "L2"],
+    hardware: [`${derived.totalDrawerCount} pares de corrediça de ${formatMm(derived.slideLengthMm)}`],
   })
 
   steps.push({
     id: "boxes",
-    title: `Montar ${drawerNames(input.drawerCount)}`,
+    title: `Montar ${drawerNames(derived.totalDrawerCount)}`,
     body: `Cada caixa tem duas laterais de ${formatMm(derived.boxDepthMm)}, uma frente e uma contrafrente de ${formatMm(derived.boxInnerWidthMm)} de largura, todas com ${formatMm(derived.boxHeightMm)} de altura. A frente e a contrafrente entram entre as laterais. Cole e parafuse pelos cantos, pelo lado de fora da lateral.`,
     pieces: ["Laterais de gaveta", "Frentes da caixa", "Contrafrentes"],
     hardware: [`Parafuso ${config.drawerScrewLabel}`, "Cola PVA"],
@@ -113,7 +134,7 @@ export function buildSteps(
     id: "fronts",
     title: "Regular as frentes",
     body: `Encaixe as gavetas. A frente decorativa é embutida: ${formatMm(derived.frontWidthMm)} × ${formatMm(derived.frontHeightMm)}, com ${formatMm(input.drawerGapMm)} de folga nas bordas e entre gavetas. Prenda por dentro, com a gaveta na caixa, e só aperte depois de igualar as folgas. F1 é a gaveta de cima.`,
-    pieces: ["F1 a F" + String(input.drawerCount)],
+    pieces: ["F1 a F" + String(derived.totalDrawerCount)],
     hardware: [`Parafuso ${config.drawerScrewLabel}`],
   })
 

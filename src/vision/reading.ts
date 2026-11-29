@@ -12,6 +12,7 @@ const PHOTO_SCHEMA = {
     isFurniture: { type: "BOOLEAN" },
     furnitureType: { type: "STRING" },
     drawerCount: { type: "INTEGER" },
+    columnCount: { type: "INTEGER" },
     doorCount: { type: "INTEGER" },
     proportionHeight: { type: "NUMBER" },
     proportionWidth: { type: "NUMBER" },
@@ -23,6 +24,7 @@ const PHOTO_SCHEMA = {
     "isFurniture",
     "furnitureType",
     "drawerCount",
+    "columnCount",
     "doorCount",
     "proportionHeight",
     "proportionWidth",
@@ -37,7 +39,10 @@ const PROMPT = [
   "Não invente milímetros e não calcule um projeto.",
   "Se não for um móvel, isFurniture=false.",
   "furnitureType em português curto: gaveteiro, cômoda, armário, estante ou outro.",
-  "drawerCount e doorCount são inteiros visíveis. Use 0 se não houver.",
+  "drawerCount é a quantidade de gavetas em cada coluna, não a soma das duas. Use 0 se não houver gaveta.",
+  "columnCount é 1 ou 2. Use 2 só quando der para ver duas colunas lado a lado. Use 1 quando as gavetas formam uma pilha só. Se não der para ver, use 0 e não chute.",
+  "Uma cômoda com duas colunas de três gavetas tem drawerCount=3 e columnCount=2.",
+  "doorCount é um inteiro visível. Use 0 se não houver porta.",
   "proportionHeight, proportionWidth e proportionDepth são a proporção relativa entre altura, largura e profundidade. Não são milímetros. Use números positivos.",
   "confidence vai de 0 a 1.",
   "notes em uma frase, em português.",
@@ -89,6 +94,7 @@ export function parseGeminiReading(body: unknown): GeminiFurnitureReading {
     isFurniture: record.isFurniture === true,
     furnitureType: typeof record.furnitureType === "string" ? record.furnitureType.trim() : "",
     drawerCount: readCount(record.drawerCount),
+    columnCount: readColumnCount(record.columnCount),
     doorCount: readCount(record.doorCount),
     proportions,
     confidence: readConfidence(record.confidence),
@@ -159,6 +165,12 @@ function textFromBody(body: unknown): string | null {
 
 function stripFence(text: string): string {
   return text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
+}
+
+function readColumnCount(value: unknown): number | null {
+  const count = readCount(value)
+  if (count == null || count === 0) return null
+  return count
 }
 
 function readCount(value: unknown): number | null {

@@ -130,12 +130,44 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         {message("backThicknessMm") ? <FieldError message={message("backThicknessMm")!} /> : null}
       </fieldset>
 
+      <fieldset id="columnCount">
+        <legend>
+          Colunas
+          {fromPhoto("columnCount") ? <span className="badge photo-tag">da foto</span> : null}
+        </legend>
+        <p id="colunas-dica" className="hint">
+          1 coluna é uma pilha só. 2 colunas ganham uma divisória reta no centro e o mesmo número de gavetas em cada lado.
+        </p>
+        <div className="choices">
+          {([1, 2] as const).map((count) => {
+            const selected = form.columnCount === String(count)
+            return (
+              <label key={count} className={selected ? "choice is-on" : "choice"}>
+                <input
+                  type="radio"
+                  name="columnCount"
+                  value={count}
+                  checked={selected}
+                  aria-describedby="colunas-dica"
+                  onChange={() => onChange({ columnCount: String(count) })}
+                />
+                <span>
+                  <strong>{count === 1 ? "1 coluna" : "2 colunas"}</strong>
+                  <span className="choice-state">{selected ? "Selecionado" : "Não selecionado"}</span>
+                </span>
+              </label>
+            )
+          })}
+        </div>
+        {message("columnCount") ? <FieldError message={message("columnCount")!} /> : null}
+      </fieldset>
+
       <NumberField
         id="drawerCount"
-        label="Número de gavetas"
+        label="Gavetas por coluna"
         value={form.drawerCount}
         suffix="un"
-        hint="Frentes iguais, uma em cima da outra."
+        hint="Frentes iguais, uma em cima da outra, em cada coluna. Com 1 coluna, este número é o total."
         error={message("drawerCount")}
         fromPhoto={fromPhoto("drawerCount")}
         onChange={(drawerCount) => onChange({ drawerCount })}

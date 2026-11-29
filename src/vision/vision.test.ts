@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 import readingSource from "./reading.ts?raw"
 import geminiSource from "./gemini.ts?raw"
+import dresserPhoto from "./fixtures/comoda-2x3.jpg"
+import { findPackingProblems } from "../domain/packing"
+import { generateProject } from "../domain/project"
+import { parseForm, sampleForm } from "../form/parse"
 import { VISION_MESSAGES } from "./messages"
 import {
   mergePhotoReading,
@@ -15,10 +19,25 @@ const chest: GeminiFurnitureReading = {
   isFurniture: true,
   furnitureType: "gaveteiro",
   drawerCount: 4,
+  columnCount: null,
   doorCount: 0,
   proportions: { height: 2, width: 1, depth: 0.5 },
   confidence: 0.8,
   notes: "Quatro gavetas empilhadas.",
+}
+
+/** Resposta simulada da cômoda da foto em src/vision/fixtures/comoda-2x3.jpg: 2 colunas de 3 gavetas. */
+const DRESSER_RESPONSE = {
+  isFurniture: true,
+  furnitureType: "cômoda",
+  drawerCount: 3,
+  columnCount: 2,
+  doorCount: 0,
+  proportionHeight: 8,
+  proportionWidth: 14,
+  proportionDepth: 4.8,
+  confidence: 0.86,
+  notes: "Cômoda com duas colunas de três gavetas.",
 }
 
 function known(partial: {
@@ -26,6 +45,7 @@ function known(partial: {
   widthMm?: number | null
   depthMm?: number | null
   drawerCount?: number | null
+  columnCount?: number | null
   occupied?: Partial<KnownMeasurements["occupied"]>
   raw?: Partial<KnownMeasurements["raw"]>
 } = {}): KnownMeasurements {
@@ -33,18 +53,21 @@ function known(partial: {
   const widthMm = partial.widthMm ?? null
   const depthMm = partial.depthMm ?? null
   const drawerCount = partial.drawerCount ?? null
+  const columnCount = partial.columnCount === undefined ? null : partial.columnCount
   return {
     heightMm,
     widthMm,
     depthMm,
     drawerCount,
+    columnCount,
     raw: {
       height: partial.raw?.height ?? (heightMm == null ? "" : String(heightMm)),
       width: partial.raw?.width ?? (widthMm == null ? "" : String(widthMm)),
       depth: partial.raw?.depth ?? (depthMm == null ? "" : String(depthMm)),
       drawers: partial.raw?.drawers ?? (drawerCount == null ? "" : String(drawerCount)),
+      columns: partial.raw?.columns ?? (columnCount == null ? "" : String(columnCount)),
     },
-    occupied: { height: false, width: false, depth: false, drawers: false, ...partial.occupied },
+    occupied: { height: false, width: false, depth: false, drawers: false, columns: false, ...partial.occupied },
   }
 }
 
@@ -208,6 +231,7 @@ describe("resposta simulada do Gemini", () => {
       ],
     })
     expect(reading.confidence).toBeCloseTo(0.7)
+    expect(reading.columnCount).toBeNull()
     expect(reading.doorCount).toBe(1)
     const merged = mergePhotoReading(known({ heightMm: 900, occupied: { height: true } }), reading)
     expect(merged.patch.widthMm).toBe("600")
@@ -295,8 +319,113 @@ describe("resposta simulada do Gemini", () => {
     expect(url).toBe(GEMINI_ENDPOINT)
     expect(header).toBe("chave-de-teste")
     expect(body).not.toContain("chave-de-teste")
+    expect(body).toContain("columnCount")
+    expect(body).toContain("quantidade de gavetas em cada coluna")
     expect(readingSource).not.toMatch(/AIza[0-9A-Za-z_-]{10,}/)
     expect(geminiSource).not.toMatch(/AIza[0-9A-Za-z_-]{10,}/)
+  })
+})
+
+describe("cômoda de 2 colunas por 3 gavetas", () => {
+  it("usa a resposta simulada da foto e gera divisória, seis gavetas e corte coerente", () => {
+    expect(dresserPhoto).toEqual(expect.any(String))
+    expect(dresserPhoto.length).toBeGreaterThan(0)
+
+    const reading = parseGeminiReading({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(DRESSER_RESPONSE) }] } }],
+    })
+    expect(reading).toMatchObject({
+      isFurniture: true,
+      furnitureType: "cômoda",
+      drawerCount: 3,
+      columnCount: 2,
+      doorCount: 0,
+    })
+
+    const merged = mergePhotoReading(
+      known({
+        heightMm: 800,
+        widthMm: 1400,
+        depthMm: 480,
+        drawerCount: 4,
+        columnCount: 1,
+        occupied: { height: true, width: true, depth: true, drawers: true, columns: true },
+      }),
+      reading,
+    )
+    expect(merged.patch).toMatchObject({
+      heightMm: "800",
+      widthMm: "1400",
+      depthMm: "480",
+      drawerCount: "3",
+      columnCount: "2",
+    })
+    expect(merged.changes.find((change) => change.field === "columnCount")).toMatchObject({
+      previous: "1",
+      next: "2",
+      changed: true,
+    })
+    expect(merged.changes.find((change) => change.field === "drawerCount")).toMatchObject({
+      previous: "4",
+      next: "3",
+      changed: true,
+    })
+    expect(merged.lines.every((line) => line.text.toLowerCase().includes("estimativa"))).toBe(true)
+
+    const form = { ...sampleForm(), ...merged.patch }
+    const parsed = parseForm(form)
+    expect(parsed.errors).toEqual([])
+    const result = generateProject(parsed.input!)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const project = result.project
+    expect(project.input.columnCount).toBe(2)
+    expect(project.input.drawerCount).toBe(3)
+    expect(project.derived.totalDrawerCount).toBe(6)
+    expect(project.derived.columnInnerWidthMm).toBe(677.5)
+    expect(project.derived.frontWidthMm).toBe(671.5)
+    expect(project.derived.frontHeightMm).toBe(226)
+    const divider = project.parts.find((part) => part.role === "divider")
+    expect(divider).toMatchObject({ id: "DV", aMm: 690, bMm: 477, thicknessMm: 15 })
+    const fronts = project.parts.filter((part) => part.role === "drawer-front")
+    expect(fronts).toHaveLength(6)
+    expect(fronts.every((part) => part.aMm === 671.5 && part.bMm === 226)).toBe(true)
+    const top = project.parts.find((part) => part.role === "top")
+    expect(top?.aMm).toBe(project.derived.innerWidthMm)
+    expect(project.bom.find((line) => line.id === "slides")).toMatchObject({ quantity: 6, unit: "pares" })
+    const rawBand = project.parts.reduce((sum, part) => sum + part.edgeBandMm, 0)
+    expect(project.edgeBand.rawMm).toBeCloseTo(rawBand, 5)
+    expect(findPackingProblems(project.sheets)).toEqual([])
+    expect(project.sheets.reduce((sum, sheet) => sum + sheet.placements.length, 0)).toBe(project.parts.length)
+    expect(project.parts.some((part) => part.role === "divider")).toBe(true)
+    expect(project.groups.find((group) => group.role === "drawer-front")?.ids).toHaveLength(6)
+  })
+
+  it("não inventa coluna quando a foto não indica", () => {
+    const silent = mergePhotoReading(known({ columnCount: 1, raw: { columns: "1" } }), chest)
+    expect(silent.patch.columnCount).toBeUndefined()
+    expect(silent.lines.find((line) => line.id === "columns")?.applied).toBe(false)
+
+    const reading = parseGeminiReading({
+      candidates: [
+        {
+          content: {
+            parts: [{ text: JSON.stringify({ ...DRESSER_RESPONSE, columnCount: 0, drawerCount: 4 }) }],
+          },
+        },
+      ],
+    })
+    expect(reading.columnCount).toBeNull()
+    const zero = mergePhotoReading(known({ columnCount: 1, drawerCount: 4, raw: { columns: "1", drawers: "4" } }), reading)
+    expect(zero.patch.columnCount).toBeUndefined()
+    expect(zero.patch.drawerCount).toBe("4")
+
+    const wide = mergePhotoReading(
+      known({ columnCount: 1, raw: { columns: "1" } }),
+      { ...chest, columnCount: 3 },
+    )
+    expect(wide.patch.columnCount).toBeUndefined()
+    expect(wide.lines.find((line) => line.id === "columns")?.text).toContain("não entra no formulário")
   })
 })
 

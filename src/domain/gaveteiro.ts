@@ -22,18 +22,23 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
   const plinthHeightMm = input.plinthEnabled ? input.plinthHeightMm : 0
   const sideDepthMm = input.depthMm - input.backThicknessMm
   const innerWidthMm = input.widthMm - 2 * input.thicknessMm
+  const columnCount = input.columnCount === 2 ? 2 : 1
+  const dividerCount = columnCount - 1
+  const columnInnerWidthMm =
+    dividerCount > 0 ? (innerWidthMm - dividerCount * input.thicknessMm) / columnCount : innerWidthMm
+  const totalDrawerCount = input.drawerCount * columnCount
   const openingHeightMm = input.heightMm - plinthHeightMm - 2 * input.thicknessMm
   const openingDepthMm = sideDepthMm
   const gapCount = input.drawerCount + 1
   const frontHeightMm =
     input.drawerCount > 0 ? (openingHeightMm - gapCount * input.drawerGapMm) / input.drawerCount : 0
-  const frontWidthMm = innerWidthMm - 2 * input.drawerGapMm
+  const frontWidthMm = columnInnerWidthMm - 2 * input.drawerGapMm
   const maxSlideLengthMm = config.insetFrontConsumesDepth
     ? openingDepthMm - input.thicknessMm - config.drawerRearGapMm
     : openingDepthMm - config.drawerRearGapMm
   const chosen = chooseSlide(input.slideLengthMm, maxSlideLengthMm, config)
   const slideLengthMm = chosen ?? 0
-  const boxOuterWidthMm = innerWidthMm - 2 * input.slideClearancePerSideMm
+  const boxOuterWidthMm = columnInnerWidthMm - 2 * input.slideClearancePerSideMm
   const boxInnerWidthMm = boxOuterWidthMm - 2 * input.thicknessMm
   const boxHeightMm = frontHeightMm - config.drawerBoxHeightReductionMm
   const boxDepthMm = slideLengthMm
@@ -60,9 +65,16 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
     `Profundidade da lateral = profundidade externa − traseiro = ${formatMm(input.depthMm)} − ${formatMm(input.backThicknessMm)} = ${formatMm(sideDepthMm)}.`,
     `Largura interna = largura externa − 2 × espessura = ${formatMm(input.widthMm)} − 2 × ${formatMm(input.thicknessMm)} = ${formatMm(innerWidthMm)}.`,
     `Altura do vão = altura externa − roda-pé − 2 × espessura = ${formatMm(input.heightMm)} − ${formatMm(plinthHeightMm)} − 2 × ${formatMm(input.thicknessMm)} = ${formatMm(openingHeightMm)}.`,
-    `Altura da frente = (vão − ${gapCount} folgas de ${formatMm(input.drawerGapMm)}) ÷ ${input.drawerCount} = ${formatMm(frontHeightMm)}.`,
-    `Largura da frente = largura interna − 2 × folga = ${formatMm(frontWidthMm)}.`,
-    `Largura externa da caixa da gaveta = largura interna − 2 × folga da corrediça = ${formatMm(innerWidthMm)} − 2 × ${formatMm(input.slideClearancePerSideMm)} = ${formatMm(boxOuterWidthMm)}.`,
+    `Altura da frente = (vão − ${gapCount} folgas de ${formatMm(input.drawerGapMm)}) ÷ ${input.drawerCount} gavetas por coluna = ${formatMm(frontHeightMm)}.`,
+    columnCount > 1
+      ? `Colunas = ${columnCount}. Largura de cada coluna = (largura interna − ${dividerCount} × espessura) ÷ ${columnCount} = (${formatMm(innerWidthMm)} − ${formatMm(dividerCount * input.thicknessMm)}) ÷ ${columnCount} = ${formatMm(columnInnerWidthMm)}.`
+      : `Colunas = 1. Sem divisória. A frente usa a largura interna inteira.`,
+    columnCount > 1
+      ? `Largura da frente = largura da coluna − 2 × folga = ${formatMm(columnInnerWidthMm)} − 2 × ${formatMm(input.drawerGapMm)} = ${formatMm(frontWidthMm)}.`
+      : `Largura da frente = largura interna − 2 × folga = ${formatMm(frontWidthMm)}.`,
+    columnCount > 1
+      ? `Largura externa da caixa da gaveta = largura da coluna − 2 × folga da corrediça = ${formatMm(columnInnerWidthMm)} − 2 × ${formatMm(input.slideClearancePerSideMm)} = ${formatMm(boxOuterWidthMm)}.`
+      : `Largura externa da caixa da gaveta = largura interna − 2 × folga da corrediça = ${formatMm(innerWidthMm)} − 2 × ${formatMm(input.slideClearancePerSideMm)} = ${formatMm(boxOuterWidthMm)}.`,
     `Altura da caixa = frente − ${formatMm(config.drawerBoxHeightReductionMm)} = ${formatMm(boxHeightMm)}.`,
     `Corrediça máxima = vão em profundidade − frente − folga traseira = ${formatMm(openingDepthMm)} − ${formatMm(input.thicknessMm)} − ${formatMm(config.drawerRearGapMm)} = ${formatMm(maxSlideLengthMm)}. Escolhida: ${slideLabel}.`,
     `Painel traseiro = largura externa × (altura − roda-pé) = ${formatMm(backWidthMm)} × ${formatMm(backHeightMm)}.`,
@@ -72,6 +84,9 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
     plinthHeightMm,
     sideDepthMm,
     innerWidthMm,
+    columnCount,
+    columnInnerWidthMm,
+    totalDrawerCount,
     openingHeightMm,
     openingDepthMm,
     frontWidthMm,
@@ -134,7 +149,13 @@ export function validateInput(input: GaveteiroInput, config: CarpentryConfig = C
   if (!Number.isInteger(input.drawerCount) || input.drawerCount < config.minDrawers || input.drawerCount > config.maxDrawers) {
     errors.push({
       field: "drawerCount",
-      message: `O número de gavetas precisa ser inteiro, de ${config.minDrawers} a ${config.maxDrawers}.`,
+      message: `As gavetas por coluna precisam ser um inteiro, de ${config.minDrawers} a ${config.maxDrawers}.`,
+    })
+  }
+  if (input.columnCount !== 1 && input.columnCount !== 2) {
+    errors.push({
+      field: "columnCount",
+      message: "O número de colunas precisa ser 1 ou 2.",
     })
   }
   if (input.plinthEnabled) {
@@ -198,7 +219,7 @@ export function validateInput(input: GaveteiroInput, config: CarpentryConfig = C
   if (derived.frontHeightMm < config.minDrawerFrontHeightMm) {
     errors.push({
       field: "drawerCount",
-      message: `Com ${input.drawerCount} gavetas, a frente ficaria com ${formatMm(derived.frontHeightMm)}. O mínimo é ${formatMm(config.minDrawerFrontHeightMm)}. Aumente a altura, reduza as gavetas ou reduza o roda-pé.`,
+      message: `Com ${input.drawerCount} gavetas por coluna, a frente ficaria com ${formatMm(derived.frontHeightMm)}. O mínimo é ${formatMm(config.minDrawerFrontHeightMm)}. Aumente a altura, reduza as gavetas ou reduza o roda-pé.`,
     })
   }
   if (derived.frontWidthMm < config.minPartMm) {
@@ -251,6 +272,9 @@ export function validateInput(input: GaveteiroInput, config: CarpentryConfig = C
     ["O painel traseiro", derived.backWidthMm, derived.backHeightMm],
     ["O tampo", derived.innerWidthMm, derived.sideDepthMm],
   ]
+  if (input.columnCount === 2) {
+    bulky.push(["A divisória", derived.openingHeightMm, derived.sideDepthMm])
+  }
   for (const [name, a, b] of bulky) {
     const fits = (a <= usableLength && b <= usableWidth) || (b <= usableLength && a <= usableWidth)
     if (!fits) {
@@ -333,6 +357,21 @@ export function buildParts(
     note: "Pregado por trás, cobrindo as bordas traseiras das laterais, do tampo e da base.",
   })
 
+  if (input.columnCount === 2) {
+    parts.push({
+      id: "DV",
+      name: "Divisória",
+      role: "divider",
+      aMm: derived.openingHeightMm,
+      bMm: derived.sideDepthMm,
+      axisNote: "altura × profundidade",
+      thicknessMm: input.thicknessMm,
+      material: panel,
+      edgeBandMm: config.bandSideFrontEdge ? derived.openingHeightMm : 0,
+      note: "Reta, no centro, entre o tampo e a base. Separa as duas colunas. Sem entalhe.",
+    })
+  }
+
   if (input.plinthEnabled) {
     parts.push(
       {
@@ -379,7 +418,11 @@ export function buildParts(
   const frontBand = config.bandDrawerFrontPerimeter
     ? 2 * (derived.frontWidthMm + derived.frontHeightMm)
     : 0
-  for (let number = 1; number <= input.drawerCount; number += 1) {
+  const frontNote =
+    input.columnCount === 2
+      ? "Embutida no vão da coluna. F1 é a de cima da coluna da esquerda; a coluna da direita continua a numeração."
+      : "Embutida no vão. F1 é a de cima."
+  for (let number = 1; number <= derived.totalDrawerCount; number += 1) {
     parts.push({
       id: `F${number}`,
       name: "Frente de gaveta",
@@ -390,12 +433,12 @@ export function buildParts(
       thicknessMm: input.thicknessMm,
       material: panel,
       edgeBandMm: frontBand,
-      note: "Embutida no vão. F1 é a de cima.",
+      note: frontNote,
     })
   }
 
   const sideBand = config.bandDrawerSideTopEdges ? derived.boxDepthMm : 0
-  for (let number = 1; number <= input.drawerCount; number += 1) {
+  for (let number = 1; number <= derived.totalDrawerCount; number += 1) {
     parts.push(
       {
         id: `G${number}E`,

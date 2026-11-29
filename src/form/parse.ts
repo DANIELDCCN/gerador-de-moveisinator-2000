@@ -10,6 +10,7 @@ export interface FormState {
   thicknessMm: string
   backThicknessMm: string
   drawerCount: string
+  columnCount: string
   plinthEnabled: boolean
   plinthHeightMm: string
   slideLengthMm: string
@@ -31,6 +32,7 @@ export function sampleForm(): FormState {
     thicknessMm: String(SAMPLE_INPUT.thicknessMm),
     backThicknessMm: String(SAMPLE_INPUT.backThicknessMm),
     drawerCount: String(SAMPLE_INPUT.drawerCount),
+    columnCount: String(SAMPLE_INPUT.columnCount),
     plinthEnabled: SAMPLE_INPUT.plinthEnabled,
     plinthHeightMm: String(SAMPLE_INPUT.plinthHeightMm),
     slideLengthMm: "auto",
@@ -42,6 +44,13 @@ export function sampleForm(): FormState {
     drawerGapMm: String(SAMPLE_INPUT.drawerGapMm),
     sheetMarginMm: String(SAMPLE_INPUT.sheetMarginMm),
   }
+}
+
+function parseColumnCount(raw: string, errors: FieldError[]): number | null {
+  const trimmed = raw.trim()
+  if (trimmed === "1" || trimmed === "2") return Number(trimmed)
+  errors.push({ field: "columnCount", message: "Escolha 1 ou 2 colunas." })
+  return null
 }
 
 function parseNumber(raw: string, field: string, label: string, errors: FieldError[]): number | null {
@@ -67,7 +76,8 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
   const depthMm = parseNumber(form.depthMm, "depthMm", "a profundidade", errors)
   const thicknessMm = parseNumber(form.thicknessMm, "thicknessMm", "a espessura do MDF", errors)
   const backThicknessMm = parseNumber(form.backThicknessMm, "backThicknessMm", "a espessura do traseiro", errors)
-  const drawerCount = parseNumber(form.drawerCount, "drawerCount", "o número de gavetas", errors)
+  const drawerCount = parseNumber(form.drawerCount, "drawerCount", "as gavetas por coluna", errors)
+  const columnCount = parseColumnCount(form.columnCount, errors)
   const plinthHeightMm = form.plinthEnabled
     ? parseNumber(form.plinthHeightMm, "plinthHeightMm", "a altura do roda-pé", errors)
     : CARPENTRY.defaultPlinthHeightMm
@@ -95,6 +105,7 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
     thicknessMm == null ||
     backThicknessMm == null ||
     drawerCount == null ||
+    columnCount == null ||
     plinthHeightMm == null ||
     sheetLengthMm == null ||
     sheetWidthMm == null ||
@@ -116,6 +127,7 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
       thicknessMm,
       backThicknessMm,
       drawerCount,
+      columnCount,
       plinthEnabled: form.plinthEnabled,
       plinthHeightMm,
       slideLengthMm,

@@ -2,7 +2,7 @@ import type { FormState } from "../form/parse"
 import { formatNumber } from "../domain/format"
 import type { GeminiFurnitureReading } from "./types"
 
-export const PHOTO_FIELDS = ["heightMm", "widthMm", "depthMm", "drawerCount"] as const
+export const PHOTO_FIELDS = ["heightMm", "widthMm", "depthMm", "drawerCount", "columnCount"] as const
 export type PhotoField = (typeof PHOTO_FIELDS)[number]
 
 export interface KnownMeasurements {
@@ -10,12 +10,14 @@ export interface KnownMeasurements {
   widthMm: number | null
   depthMm: number | null
   drawerCount: number | null
+  columnCount: number | null
   /** Texto atual do campo, para listar a troca e para desfazer. */
   raw: {
     height: string
     width: string
     depth: string
     drawers: string
+    columns: string
   }
   /** Campo com texto digitado, mesmo que o número não sirva de âncora. */
   occupied: {
@@ -23,6 +25,7 @@ export interface KnownMeasurements {
     width: boolean
     depth: boolean
     drawers: boolean
+    columns: boolean
   }
 }
 
@@ -57,7 +60,8 @@ const FIELD_LABEL: Record<PhotoField, string> = {
   heightMm: "Altura externa",
   widthMm: "Largura externa",
   depthMm: "Profundidade externa",
-  drawerCount: "Número de gavetas",
+  drawerCount: "Gavetas por coluna",
+  columnCount: "Colunas",
 }
 
 export function knownFromForm(form: Pick<FormState, PhotoField>): KnownMeasurements {
@@ -66,17 +70,20 @@ export function knownFromForm(form: Pick<FormState, PhotoField>): KnownMeasureme
     widthMm: parseMeasure(form.widthMm),
     depthMm: parseMeasure(form.depthMm),
     drawerCount: parseCount(form.drawerCount),
+    columnCount: parseColumn(form.columnCount),
     raw: {
       height: form.heightMm,
       width: form.widthMm,
       depth: form.depthMm,
       drawers: form.drawerCount,
+      columns: form.columnCount,
     },
     occupied: {
       height: form.heightMm.trim() !== "",
       width: form.widthMm.trim() !== "",
       depth: form.depthMm.trim() !== "",
       drawers: form.drawerCount.trim() !== "",
+      columns: form.columnCount.trim() !== "",
     },
   }
 }
@@ -102,6 +109,7 @@ export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurni
   })
 
   applyDrawers(lines, patch, changes, known, reading.drawerCount)
+  applyColumns(lines, patch, changes, known, reading.columnCount)
 
   lines.push({
     id: "doors",
@@ -264,7 +272,7 @@ function applyDrawers(
     })
     lines.push({
       id: "drawers",
-      label: "Gavetas",
+      label: "Gavetas por coluna",
       text: changed
         ? `${suggestion}. estimativa. Substitui o valor anterior.`
         : `${suggestion}. estimativa. Igual ao valor que já estava no formulário.`,
@@ -275,16 +283,62 @@ function applyDrawers(
   if (suggestion != null && !inRange) {
     lines.push({
       id: "drawers",
-      label: "Gavetas",
-      text: `${suggestion}. estimativa. Fora do limite de ${DRAWER_MIN} a ${DRAWER_MAX} gavetas, então não entra no formulário.`,
+      label: "Gavetas por coluna",
+      text: `${suggestion}. estimativa. Fora do limite de ${DRAWER_MIN} a ${DRAWER_MAX} gavetas por coluna, então não entra no formulário.`,
       applied: false,
     })
     return
   }
   lines.push({
     id: "drawers",
-    label: "Gavetas",
+    label: "Gavetas por coluna",
     text: "não deu para ver. estimativa",
+    applied: false,
+  })
+}
+
+function applyColumns(
+  lines: EstimateLine[],
+  patch: MergeResult["patch"],
+  changes: PhotoChange[],
+  known: KnownMeasurements,
+  suggestion: number | null,
+): void {
+  const inRange = suggestion === 1 || suggestion === 2
+  if (inRange && suggestion != null) {
+    const next = String(suggestion)
+    patch.columnCount = next
+    const changed = known.columnCount == null ? known.raw.columns.trim() !== next : known.columnCount !== suggestion
+    changes.push({
+      field: "columnCount",
+      label: FIELD_LABEL.columnCount,
+      previous: known.raw.columns.trim(),
+      next,
+      changed,
+    })
+    lines.push({
+      id: "columns",
+      label: "Colunas",
+      text: changed
+        ? `${suggestion}. estimativa. Substitui o valor anterior.`
+        : `${suggestion}. estimativa. Igual ao valor que já estava no formulário.`,
+      applied: true,
+    })
+    return
+  }
+  if (suggestion != null && !inRange) {
+    lines.push({
+      id: "columns",
+      label: "Colunas",
+      text: `${suggestion}. estimativa. Este gaveteiro aceita 1 ou 2 colunas, então o número não entra no formulário.`,
+      applied: false,
+    })
+    return
+  }
+  lines.push({
+    id: "columns",
+    label: "Colunas",
+    text: "não deu para ver. estimativa. O formulário mantém o valor atual.",
     applied: false,
   })
 }
@@ -300,6 +354,12 @@ function parseMeasure(raw: string): number | null {
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return null
   const value = Number(trimmed)
   return value > 0 ? value : null
+}
+
+function parseColumn(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (trimmed !== "1" && trimmed !== "2") return null
+  return Number(trimmed)
 }
 
 function parseCount(raw: string): number | null {

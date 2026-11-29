@@ -213,7 +213,7 @@ export function buildProjectPdf(project: FurnitureProject, now = new Date()): js
   gap(pen, 1)
   paragraph(
     pen,
-    `Externas: ${formatMm(input.heightMm)} de altura × ${formatMm(input.widthMm)} de largura × ${formatMm(input.depthMm)} de profundidade. MDF ${formatMm(input.thicknessMm)}. Traseiro ${formatMm(input.backThicknessMm)}. ${input.drawerCount} gavetas. ${input.plinthEnabled ? `Roda-pé de ${formatMm(derived.plinthHeightMm)}.` : "Sem roda-pé."} ${project.slideLabel} de ${formatMm(derived.slideLengthMm)}.`,
+    `Externas: ${formatMm(input.heightMm)} de altura × ${formatMm(input.widthMm)} de largura × ${formatMm(input.depthMm)} de profundidade. MDF ${formatMm(input.thicknessMm)}. Traseiro ${formatMm(input.backThicknessMm)}. ${input.columnCount === 2 ? `${derived.totalDrawerCount} gavetas em 2 colunas, ${input.drawerCount} por coluna, com divisória.` : `${input.drawerCount} gavetas.`} ${input.plinthEnabled ? `Roda-pé de ${formatMm(derived.plinthHeightMm)}.` : "Sem roda-pé."} ${project.slideLabel} de ${formatMm(derived.slideLengthMm)}.`,
     12,
   )
   paragraph(pen, project.construction, 11)

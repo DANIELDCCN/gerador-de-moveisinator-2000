@@ -227,7 +227,7 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
 }
 
 function describeChange(change: PhotoChange): string {
-  const unit = change.field === "drawerCount" ? "" : " mm"
+  const unit = change.field === "drawerCount" || change.field === "columnCount" ? "" : " mm"
   const before = change.previous ? `${change.previous}${unit}` : "vazio"
   return `${change.label}: ${before} passou a ${change.next}${unit}.`
 }

@@ -3,6 +3,7 @@ export type PartRole =
   | "top"
   | "bottom"
   | "back"
+  | "divider"
   | "plinth-front"
   | "plinth-back"
   | "plinth-side"
@@ -19,7 +20,10 @@ export interface GaveteiroInput {
   depthMm: number
   thicknessMm: number
   backThicknessMm: number
+  /** Gavetas empilhadas em cada coluna. Com 1 coluna, é o total. */
   drawerCount: number
+  /** 1 = uma pilha. 2 = duas colunas com uma divisória no centro. */
+  columnCount: number
   plinthEnabled: boolean
   plinthHeightMm: number
   /** null escolhe a maior corrediça comercial que cabe. */
@@ -42,6 +46,11 @@ export interface DerivedDimensions {
   plinthHeightMm: number
   sideDepthMm: number
   innerWidthMm: number
+  columnCount: number
+  /** Largura livre de uma coluna, já sem a divisória. */
+  columnInnerWidthMm: number
+  /** Gavetas no móvel inteiro: colunas × gavetas por coluna. */
+  totalDrawerCount: number
   openingHeightMm: number
   openingDepthMm: number
   frontWidthMm: number
