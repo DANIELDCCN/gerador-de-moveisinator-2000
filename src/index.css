@@ -427,10 +427,18 @@ th { border-bottom: 3px solid #161616; }
 }
 
 .front-grid {
+  display: table;
   border-collapse: separate;
   border-spacing: 0;
   width: max-content;
   min-width: 100%;
+}
+
+.front-grid tr {
+  display: table-row;
+  border: 0;
+  padding: 0;
+  max-width: none;
 }
 
 .front-grid caption {
@@ -443,6 +451,7 @@ th { border-bottom: 3px solid #161616; }
 }
 
 .front-grid td {
+  display: table-cell;
   min-width: 5.8rem;
   height: 4.8rem;
   padding: 0.2rem 0.3rem;
@@ -452,6 +461,8 @@ th { border-bottom: 3px solid #161616; }
   color: #161616;
   background: #fff;
 }
+
+.front-grid td::before { content: none; }
 
 .front-grid td.is-body { background: #fff; }
 
@@ -469,13 +480,32 @@ th { border-bottom: 3px solid #161616; }
   color: #161616;
 }
 
-.front-grid .cell-role {
+.front-grid .cell-role,
+.front-grid .cell-type {
   display: block;
   margin-top: 0.1rem;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.15;
   color: #161616;
+}
+
+.front-grid .cell-type {
+  font-size: 1.2rem;
+  text-transform: none;
+}
+
+.front-grid td.is-region {
+  background: #fff;
+  box-shadow: inset 0 0 0 3px #161616;
+  text-align: left;
+  vertical-align: top;
+}
+
+.front-grid td.is-fina {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 5px, rgba(22, 22, 22, 0.22) 5px 6px),
+    #fff;
 }
 
 .future { background: #fff; }

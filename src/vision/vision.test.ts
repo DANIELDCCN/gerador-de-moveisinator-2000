@@ -39,6 +39,7 @@ const chest: GeminiFurnitureReading = {
   raisedFeet: null,
   topOverhang: null,
   frame: null,
+  regions: [],
 }
 
 /** Resposta simulada da cômoda da foto em src/vision/fixtures/comoda-2x3.jpg: 2 colunas de 3 gavetas. */
@@ -546,6 +547,10 @@ describe("resposta simulada do Gemini", () => {
     expect(body).not.toContain("chave-de-teste")
     expect(body).toContain("columnCount")
     expect(body).toContain("raisedFeet")
+    expect(body).toContain("regions")
+    expect(body).toContain("B2:F3")
+    expect(body).toContain("passaDaBorda")
+    expect(body).toContain("fina=true")
     expect(body).toContain("topOverhang")
     expect(body).toContain("quantidade de gavetas em cada coluna")
     expect(body).toContain("knownObjectId")

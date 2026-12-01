@@ -1,3 +1,5 @@
+import type { FrontRegionInput } from "./regions"
+
 /**
  * A visão propõe a estimativa principal. A pessoa pode editar cada campo e desfazer.
  * O motor em src/domain nunca importa este módulo.
@@ -37,6 +39,8 @@ export interface GeminiFurnitureReading {
   topOverhang: "sim" | "nao" | null
   /** null quando a foto não mostra moldura. */
   frame: "nenhuma" | "base" | "tampo" | "ambas" | null
+  /** Faixas da fachada. A grade desenha; o formulário do gaveteiro ainda não lê isto. */
+  regions: FrontRegionInput[]
 }
 
 export interface VisionRequest {
