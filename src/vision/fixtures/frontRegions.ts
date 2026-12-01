@@ -30,7 +30,7 @@ export const PHOTO_FRONT_FIXTURES: readonly PhotoFrontFixture[] = [
   {
     id: "comoda-4-gavetas-rodape",
     title: "Cômoda de 4 gavetas com roda-pé",
-    note: "Uma coluna, quatro gavetas, tampo que passa um pouco da lateral e base embaixo. A foto 3/4 não cria coluna para a lateral de madeira. O roda-pé entra na grade como base; o formulário não liga o roda-pé por causa disso.",
+    note: "Uma coluna, quatro gavetas, tampo que passa um pouco da lateral e base embaixo. A foto 3/4 não cria coluna para a lateral de madeira. A base liga o roda-pé no formulário, porque a grade não mostra pé.",
     regions: [
       region("B2:I2", "tampo", { passaDaBorda: true }),
       region("B3:I4", "gaveta"),

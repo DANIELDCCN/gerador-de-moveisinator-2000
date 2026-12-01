@@ -8,7 +8,6 @@ import { placeFrontRegions, type FrontRegionInput } from "../vision/regions"
 import {
   dimensionPhotoNotes,
   knownFromForm,
-  mergePhotoReading,
   photoUndoSnapshot,
   scaleSourceSummary,
   type MergeResult,
@@ -16,6 +15,7 @@ import {
   type PhotoField,
   type PhotoUndoSnapshot,
 } from "../vision/merge"
+import { applyPhotoReading } from "../vision/translate"
 import { VisionError } from "../vision/messages"
 import { GEMINI_MODEL, readFurniturePhoto } from "../vision/reading"
 
@@ -89,7 +89,7 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
         mediaType: file.type || "image/jpeg",
         apiKey,
       })
-      const merged = mergePhotoReading(knownFromForm(form), result)
+      const merged = applyPhotoReading(knownFromForm(form), result, grid.ok ? grid.grid : null, form)
       setReport(merged)
       setRegions(result.regions)
       if (Object.keys(merged.patch).length > 0) {
@@ -125,16 +125,18 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
           (1 cm = 10 mm) e marca o campo como da foto. É estimativa, não medida de trena. Se já houver uma medida
           válida, ela é a âncora e o resto acompanha a proporção. Sem medida válida, entra a estimativa do Gemini em
           centímetros; se esse eixo não veio, entra um objeto conhecido; se também não houver, entra um tamanho
-          típico. A lista diz a origem de cada número. Pés, sobra do tampo e moldura também entram quando a foto
-          mostra. O roda-pé não liga só porque a foto não tem pés. O que você alterar depois fica, até analisar outra
-          foto. Desfazer devolve o formulário anterior.
+          típico. A lista diz a origem de cada número. A grade preenchida acerta gavetas, colunas, pés, roda-pé e
+          sobra do tampo. Base sem pé liga o roda-pé. Pé e base juntos deixam os pés ligados e o roda-pé desligado.
+          Moldura só entra se a grade mostrar uma moldura que este gaveteiro já constrói. Porta, nicho, rodízio,
+          montante, travessa e gaveta de largura diferente ficam só no aviso. O que você alterar depois fica, até
+          analisar outra foto. Desfazer devolve o formulário anterior.
         </p>
         <fieldset>
           <legend>Tamanho da célula da grade</legend>
           <p id="celula-dica" className="hint">
             A grade da fachada usa esta célula. O padrão é 5 cm. Trocar a célula ou uma medida do formulário refaz a
-            grade e encaixa de novo as faixas da última foto. A profundidade não entra aqui. A grade não vira gaveta
-            no formulário.
+            grade e encaixa de novo as faixas da última foto. A profundidade não entra aqui. A grade pode acertar o
+            formulário deste gaveteiro. O que ele ainda não corta fica no aviso.
           </p>
           <div className="choices" role="radiogroup" aria-describedby="celula-dica">
             {CELL_OPTIONS.map((option) => {
@@ -230,6 +232,18 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
             ) : (
               <p>Esta leitura não alterou o formulário.</p>
             )}
+            {report.structureWarnings.length > 0 ? (
+              <div className="callout">
+                <p>
+                  <span className="badge">Atenção</span> A grade viu isto e o formulário não recebeu esses itens.
+                </p>
+                <ul>
+                  {report.structureWarnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {changed.length > 0 ? (
               <>
                 <h4>O que mudou</h4>

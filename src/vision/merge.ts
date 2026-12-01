@@ -85,6 +85,8 @@ export interface MergeResult {
   /** true só quando nenhuma medida entrou no formulário. */
   needsAnchor: boolean
   scaleSource: PhotoScaleSource | null
+  /** Avisos da grade que não entram no formulário. Vazio quando a leitura não tem faixa. */
+  structureWarnings: string[]
 }
 
 export interface PhotoUndoSnapshot {
@@ -178,11 +180,20 @@ export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurni
     applied: false,
   })
 
-  applyDrawers(lines, patch, changes, known, reading.drawerCount)
-  applyColumns(lines, patch, changes, known, reading.columnCount)
-  applyFeet(lines, patch, changes, known, reading.raisedFeet)
-  applyOverhang(lines, patch, changes, known, reading.topOverhang)
-  applyFrame(lines, patch, changes, known, reading.frame)
+  if (reading.regions.length > 0) {
+    lines.push({
+      id: "grid-structure",
+      label: "Fachada",
+      text: "Gavetas, colunas, pés, roda-pé e sobra do tampo saem da grade preenchida, não do chute solto. estimativa",
+      applied: false,
+    })
+  } else {
+    applyDrawers(lines, patch, changes, known, reading.drawerCount)
+    applyColumns(lines, patch, changes, known, reading.columnCount)
+    applyFeet(lines, patch, changes, known, reading.raisedFeet)
+    applyOverhang(lines, patch, changes, known, reading.topOverhang)
+    applyFrame(lines, patch, changes, known, reading.frame)
+  }
 
   lines.push({
     id: "doors",
@@ -265,7 +276,7 @@ export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurni
   }
 
   const needsAnchor = patch.heightMm === undefined && patch.widthMm === undefined && patch.depthMm === undefined
-  return { patch, lines, changes, needsAnchor, scaleSource }
+  return { patch, lines, changes, needsAnchor, scaleSource, structureWarnings: [] }
 }
 
 export function scaleSourceSummary(source: PhotoScaleSource | null): string {
