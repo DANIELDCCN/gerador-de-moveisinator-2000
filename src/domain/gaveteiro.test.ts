@@ -3,6 +3,7 @@ import carpentrySource from "../config/carpentry.ts?raw"
 import { CARPENTRY } from "../config/carpentry"
 import { referenceCatalog } from "../config/carpentry"
 import { parseForm, sampleForm } from "../form/parse"
+import { buildProjectPdf } from "../export/pdf"
 import { generateProject } from "./project"
 import { findPackingProblems, packParts } from "./packing"
 import { SAMPLE_INPUT } from "./sample"
@@ -133,6 +134,46 @@ describe("cômoda 2 colunas × 3 gavetas", () => {
     expect(findPackingProblems(narrow.sheets)).toEqual([])
     expect(narrow.parts.filter((part) => part.role === "divider")).toHaveLength(1)
     expect(narrow.derived.totalDrawerCount).toBe(6)
+  })
+})
+
+describe("faixas mistas: largura toda e duas metades", () => {
+  const project = projectOf({
+    ...SAMPLE_INPUT,
+    projectName: "Três largas e duas metades",
+    drawerCount: 4,
+    columnCount: 1,
+    drawerRows: ["cheia", "cheia", "cheia", "meia"],
+  })
+
+  it("corta três frentes largas, duas metades e uma divisória curta", () => {
+    expect(project.derived.mixedRows).toBe(true)
+    expect(project.derived.totalDrawerCount).toBe(5)
+    expect(project.derived.frontHeightMm).toBeCloseTo(193.75, 5)
+    const fronts = project.parts.filter((part) => part.role === "drawer-front")
+    expect(fronts.map((part) => part.aMm)).toEqual([564, 564, 564, 271.5, 271.5])
+    const divider = project.parts.filter((part) => part.role === "divider")
+    expect(divider).toHaveLength(1)
+    expect(divider[0]?.id).toBe("DV")
+    expect(divider[0]?.aMm).toBeCloseTo(193.75 + 2 * 3, 5)
+    expect(project.calculations.join(" ")).toContain("A divisória só cobre as faixas de duas metades")
+    expect(project.calculations.join(" ")).not.toContain("Sem divisória")
+    expect(project.bom.find((line) => line.id === "slides")?.quantity).toBe(5)
+    const pdf = buildProjectPdf(project, new Date("2026-01-15T12:00:00Z"), false).output("arraybuffer")
+    const pdfRaw = new TextDecoder("latin1").decode(pdf)
+    expect(pdfRaw).toContain("duas metades")
+    expect(findPackingProblems(project.sheets)).toEqual([])
+    expect(project.sheets.reduce((sum, sheet) => sum + sheet.placements.length, 0)).toBe(
+      project.parts.filter((part) => part.cutFromSheet).length,
+    )
+  })
+
+  it("a pilha de 4 gavetas iguais continua sem divisória", () => {
+    const even = projectOf()
+    expect(even.derived.mixedRows).toBe(false)
+    expect(even.derived.drawerRows).toEqual(["cheia", "cheia", "cheia", "cheia"])
+    expect(even.parts.filter((part) => part.role === "divider")).toHaveLength(0)
+    expect(even.parts.filter((part) => part.role === "drawer-front").every((part) => part.aMm === 564)).toBe(true)
   })
 })
 

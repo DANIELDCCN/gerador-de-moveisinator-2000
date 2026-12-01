@@ -127,9 +127,10 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
           centímetros; se esse eixo não veio, entra um objeto conhecido; se também não houver, entra um tamanho
           típico. A lista diz a origem de cada número. A grade preenchida acerta gavetas, colunas, pés, roda-pé e
           sobra do tampo. Base sem pé liga o roda-pé. Pé e base juntos deixam os pés ligados e o roda-pé desligado.
-          Moldura só entra se a grade mostrar uma moldura que este gaveteiro já constrói. Porta, nicho, rodízio,
-          montante, travessa e gaveta de largura diferente ficam só no aviso. O que você alterar depois fica, até
-          analisar outra foto. Desfazer devolve o formulário anterior.
+          Moldura só entra se a grade mostrar uma moldura que este gaveteiro já constrói. Cada faixa de gaveta
+          pode ser a largura toda ou duas metades iguais, e isso entra no corte. Porta, nicho, rodízio, montante,
+          travessa e gaveta que não seja largura toda nem duas metades ficam só no aviso. O que você alterar depois
+          fica, até analisar outra foto. Desfazer devolve o formulário anterior.
         </p>
         <fieldset>
           <legend>Tamanho da célula da grade</legend>
@@ -308,7 +309,7 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
 }
 
 function describeChange(change: PhotoChange): string {
-  const unitless = new Set(["drawerCount", "columnCount", "feetEnabled", "plinthEnabled", "frame"])
+  const unitless = new Set(["drawerCount", "columnCount", "drawerRows", "feetEnabled", "plinthEnabled", "frame"])
   const unit = unitless.has(change.field) ? "" : " mm"
   const before = change.previous ? `${change.previous}${unit}` : "vazio"
   return `${change.label}: ${before} passou a ${change.next}${unit}.`

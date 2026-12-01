@@ -1,7 +1,7 @@
 import { CARPENTRY } from "../config/carpentry"
 import { isMaterialId, type MaterialId, type PartMaterials } from "../domain/materials"
 import { SAMPLE_INPUT } from "../domain/sample"
-import type { FieldError, FrameKind, GaveteiroInput } from "../domain/types"
+import type { DrawerRowKind, FieldError, FrameKind, GaveteiroInput } from "../domain/types"
 
 export interface FormState {
   projectName: string
@@ -12,6 +12,8 @@ export interface FormState {
   backThicknessMm: string
   drawerCount: string
   columnCount: string
+  /** Vazio usa colunas e gavetas por coluna. Senão, faixas de cima para baixo: cheia ou meia. */
+  drawerRows: string
   plinthEnabled: boolean
   plinthHeightMm: string
   slideLengthMm: string
@@ -44,6 +46,7 @@ export function sampleForm(): FormState {
     backThicknessMm: String(SAMPLE_INPUT.backThicknessMm),
     drawerCount: String(SAMPLE_INPUT.drawerCount),
     columnCount: String(SAMPLE_INPUT.columnCount),
+    drawerRows: "",
     plinthEnabled: SAMPLE_INPUT.plinthEnabled,
     plinthHeightMm: String(SAMPLE_INPUT.plinthHeightMm),
     slideLengthMm: "auto",
@@ -74,6 +77,24 @@ function parseColumnCount(raw: string, errors: FieldError[]): number | null {
   return null
 }
 
+function parseDrawerRows(raw: string, errors: FieldError[]): DrawerRowKind[] | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return []
+  const parts = trimmed.split(",").map((part) => part.trim())
+  if (parts.some((part) => part !== "cheia" && part !== "meia")) {
+    errors.push({ field: "drawerRows", message: "Cada faixa precisa ser largura toda ou duas metades." })
+    return null
+  }
+  if (parts.length < CARPENTRY.minDrawers || parts.length > CARPENTRY.maxDrawers) {
+    errors.push({
+      field: "drawerRows",
+      message: `As faixas precisam ser de ${CARPENTRY.minDrawers} a ${CARPENTRY.maxDrawers}.`,
+    })
+    return null
+  }
+  return parts as DrawerRowKind[]
+}
+
 function parseNumber(raw: string, field: string, label: string, errors: FieldError[]): number | null {
   const trimmed = raw.trim().replace(/\s/g, "").replace(",", ".")
   if (!trimmed) {
@@ -99,6 +120,7 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
   const backThicknessMm = parseNumber(form.backThicknessMm, "backThicknessMm", "a espessura do traseiro", errors)
   const drawerCount = parseNumber(form.drawerCount, "drawerCount", "as gavetas por coluna", errors)
   const columnCount = parseColumnCount(form.columnCount, errors)
+  const drawerRows = parseDrawerRows(form.drawerRows, errors)
   const plinthHeightMm = form.plinthEnabled
     ? parseNumber(form.plinthHeightMm, "plinthHeightMm", "a altura do roda-pé", errors)
     : CARPENTRY.defaultPlinthHeightMm
@@ -141,6 +163,7 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
     backThicknessMm == null ||
     drawerCount == null ||
     columnCount == null ||
+    drawerRows == null ||
     plinthHeightMm == null ||
     sheetLengthMm == null ||
     sheetWidthMm == null ||
@@ -178,8 +201,9 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
       depthMm,
       thicknessMm,
       backThicknessMm,
-      drawerCount,
+      drawerCount: drawerRows.length > 0 ? drawerRows.length : drawerCount,
       columnCount,
+      drawerRows,
       plinthEnabled: form.plinthEnabled,
       plinthHeightMm,
       slideLengthMm,

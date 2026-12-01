@@ -96,11 +96,17 @@ describe("tradução da grade para o gaveteiro", () => {
   it("gaveta de meia largura ou porta não mudam gavetas nem colunas", () => {
     const form = sampleForm()
     const mixed = translateFrontGrid(gridOfFixture(), placed("comoda-3-largas-2-meias"), form)
-    expect(mixed.patch.drawerCount).toBeUndefined()
-    expect(mixed.patch.columnCount).toBeUndefined()
+    expect(mixed.patch.drawerRows).toBe("cheia,cheia,cheia,meia")
+    expect(mixed.patch.drawerCount).toBe("4")
+    expect(mixed.patch.columnCount).toBe("1")
     expect(mixed.patch.plinthEnabled).toBe(true)
     expect(mixed.patch.feetEnabled).toBe(false)
-    expect(mixed.warnings.join(" ")).toContain("larguras diferentes")
+    expect(mixed.warnings.join(" ")).not.toContain("não muda")
+
+    const smallTop = translateFrontGrid(gridOfFixture(), placed("comoda-2-pequenas-3-largas"), form)
+    expect(smallTop.patch.drawerRows).toBe("meia,cheia,cheia,cheia")
+    expect(smallTop.patch.drawerCount).toBe("4")
+    expect(smallTop.warnings).toEqual([])
 
     const buffet = translateFrontGrid(gridOfFixture(), placed("buffet-portas-nicho-rodizio"), form)
     expect(buffet.patch.drawerCount).toBeUndefined()
@@ -112,7 +118,7 @@ describe("tradução da grade para o gaveteiro", () => {
     expect(text).toContain("porta")
     expect(text).toContain("nicho")
     expect(text).toContain("rodízio")
-    expect(text).toContain("larguras diferentes")
+    expect(text).toContain("não são largura toda nem duas metades iguais")
   })
 
   it("com faixas na leitura, o chute solto de pés e gavetas não entra", () => {

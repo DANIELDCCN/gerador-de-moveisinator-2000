@@ -11,8 +11,6 @@ export function Schematic({ project }: Props) {
   const height = input.heightMm
   const width = input.widthMm
   const depth = input.depthMm
-  const thickness = input.thicknessMm
-  const plinth = derived.plinthHeightMm
   const gap = input.drawerGapMm
   const outerWidth = Math.max(width, derived.topWidthMm)
   const outerDepth = Math.max(depth, derived.topDepthMm)
@@ -24,21 +22,18 @@ export function Schematic({ project }: Props) {
   const frontStick = derived.topSitsOnCarcass ? derived.topOverhangMm : 0
   const drawStyle = { "--draw-size": `${labelSize}px` } as CSSProperties
 
-  const fronts = Array.from({ length: input.columnCount }, (_, column) =>
-    Array.from({ length: input.drawerCount }, (_, fromBottom) => {
-      const bottom = derived.feetHeightMm + plinth + thickness + gap + fromBottom * (derived.frontHeightMm + gap)
-      const rowFromTop = input.drawerCount - fromBottom
-      return {
-        column,
-        bottom,
-        label: input.columnCount === 1 ? `${rowFromTop} de cima` : `${rowFromTop} de cima`,
-        columnLabel: `coluna ${column + 1}`,
-      }
-    }),
-  ).flat()
+  const fronts = derived.facade.map((face) => ({
+    column: face.column,
+    bottom: face.bottomMm,
+    width: face.frontWidthMm,
+    label: face.label,
+    columnLabel: face.columnLabel,
+    kind: face.kind,
+  }))
 
-  const columnSentence =
-    input.columnCount === 1
+  const columnSentence = derived.mixedRows
+    ? describeMixed(derived.drawerRows, derived.totalDrawerCount)
+    : input.columnCount === 1
       ? `${input.drawerCount} frentes em 1 coluna`
       : `${derived.totalDrawerCount} frentes em 2 colunas, ${input.drawerCount} por coluna, com divisória no centro`
   const styleSentence = [
@@ -60,7 +55,7 @@ export function Schematic({ project }: Props) {
           aria-label={frontLabel}
           style={drawStyle}
         >
-          <FurnitureFront project={project} padTop={padTop} padX={padX} shift={bodyShift} labelSize={labelSize} fronts={fronts} />
+          <FurnitureFront project={project} padTop={padTop} padX={padX} shift={bodyShift} fronts={fronts} />
           <DrawingFrame width={width} height={height} x={padX + bodyShift} y={padTop} stroke={Math.max(8, labelSize / 8)} />
           <Dimension
             x1={padX + bodyShift}
@@ -91,9 +86,11 @@ export function Schematic({ project }: Props) {
           />
         </svg>
         <figcaption>
-          {input.columnCount === 2
-            ? "Fachada. Texto coluna 1 e coluna 2 marca cada lado. A faixa com X no centro é a divisória. A cota é a medida de fora."
-            : "Fachada. A medida de fora está nas cotas; a tabela lista cada peça."}
+          {derived.mixedRows
+            ? "Fachada. Largura toda é uma gaveta. Metade esquerda e metade direita dividem a faixa. A faixa com X é a divisória, só na altura das metades."
+            : input.columnCount === 2
+              ? "Fachada. Texto coluna 1 e coluna 2 marca cada lado. A faixa com X no centro é a divisória. A cota é a medida de fora."
+              : "Fachada. A medida de fora está nas cotas; a tabela lista cada peça."}
         </figcaption>
       </figure>
       <figure>
@@ -134,13 +131,29 @@ export function Schematic({ project }: Props) {
         <Measure
           term="Colunas"
           value={
-            input.columnCount === 1
-              ? "1 coluna, sem divisória"
-              : `2 colunas, divisória ${formatMm(derived.openingHeightMm)} × ${formatMm(derived.sideDepthMm)}`
+            derived.mixedRows
+              ? `Faixas mistas. Divisória ${derived.dividerSpans.map((span) => formatMm(span.heightMm)).join(" e ")} de altura`
+              : input.columnCount === 1
+                ? "1 coluna, sem divisória"
+                : `2 colunas, divisória ${formatMm(derived.openingHeightMm)} × ${formatMm(derived.sideDepthMm)}`
           }
         />
-        <Measure term="Frente de cada gaveta" value={`${formatMm(derived.frontWidthMm)} × ${formatMm(derived.frontHeightMm)}`} />
-        <Measure term="Caixa da gaveta" value={`${formatMm(derived.boxOuterWidthMm)} × ${formatMm(derived.boxHeightMm)} × ${formatMm(derived.boxDepthMm)}`} />
+        <Measure
+          term={derived.mixedRows ? "Frentes" : "Frente de cada gaveta"}
+          value={
+            derived.mixedRows
+              ? `Largura toda ${formatMm(derived.fullFrontWidthMm)} × ${formatMm(derived.frontHeightMm)}. Metade ${formatMm(derived.halfFrontWidthMm)} × ${formatMm(derived.frontHeightMm)}`
+              : `${formatMm(derived.frontWidthMm)} × ${formatMm(derived.frontHeightMm)}`
+          }
+        />
+        <Measure
+          term="Caixa da gaveta"
+          value={
+            derived.mixedRows
+              ? `Largura toda ${formatMm(derived.facade.find((face) => face.kind === "cheia")?.boxOuterWidthMm ?? derived.boxOuterWidthMm)} × ${formatMm(derived.boxHeightMm)} × ${formatMm(derived.boxDepthMm)}. Metade ${formatMm(derived.facade.find((face) => face.kind === "meia")?.boxOuterWidthMm ?? derived.halfBoxOuterWidthMm)} × ${formatMm(derived.boxHeightMm)} × ${formatMm(derived.boxDepthMm)}`
+              : `${formatMm(derived.boxOuterWidthMm)} × ${formatMm(derived.boxHeightMm)} × ${formatMm(derived.boxDepthMm)}`
+          }
+        />
         <Measure term="Folga atrás" value={formatMm(derived.rearClearanceMm)} />
         <Measure
           term="Pés"
@@ -182,6 +195,12 @@ export function Schematic({ project }: Props) {
   )
 }
 
+function describeMixed(rows: FurnitureProject["derived"]["drawerRows"], total: number): string {
+  const full = rows.filter((row) => row === "cheia").length
+  const half = rows.filter((row) => row === "meia").length
+  return `${total} frentes em ${rows.length} faixas: ${full} na largura toda e ${half} com duas metades`
+}
+
 function Measure({ term, value }: { term: string; value: string }) {
   return (
     <div>
@@ -200,20 +219,17 @@ function FurnitureFront({
   padTop,
   padX,
   shift,
-  labelSize,
   fronts,
 }: {
   project: FurnitureProject
   padTop: number
   padX: number
   shift: number
-  labelSize: number
-  fronts: Array<{ column: number; bottom: number; label: string; columnLabel: string }>
+  fronts: Array<{ column: number; bottom: number; width: number; label: string; columnLabel: string; kind: "cheia" | "meia" }>
 }) {
   const { input, derived } = project
   const y = (fromFloor: number, size = 0) => padTop + input.heightMm - fromFloor - size
   const thickness = input.thicknessMm
-  const columnInner = derived.columnInnerWidthMm
   const x = padX + shift
   const sideTop = derived.feetHeightMm + derived.sideHeightMm
   return (
@@ -313,46 +329,68 @@ function FurnitureFront({
           fill="url(#front-dots)"
         />
       ) : null}
-      {input.columnCount === 2 ? (
-        <g>
+      {derived.dividerSpans.map((span) => (
+        <g key={span.id}>
           <rect
-            x={x + thickness + columnInner}
-            y={y(derived.feetHeightMm + derived.plinthHeightMm + thickness, derived.openingHeightMm)}
+            x={x + thickness + derived.halfColumnInnerWidthMm}
+            y={y(span.bottomMm, span.heightMm)}
             width={thickness}
-            height={derived.openingHeightMm}
+            height={span.heightMm}
             fill="url(#front-cross)"
           />
           <text
-            x={x + thickness + columnInner + thickness / 2}
-            y={padTop - labelSize * 0.35}
+            x={x + thickness + derived.halfColumnInnerWidthMm + thickness / 2}
+            y={y(span.bottomMm, span.heightMm / 2)}
             textAnchor="middle"
-            className="draw-label"
+            dominantBaseline="middle"
+            className={derived.mixedRows ? "draw-face" : "draw-label"}
+            fontSize={derived.mixedRows ? Math.min(span.heightMm * 0.16, 28) : undefined}
+            transform={
+              derived.mixedRows
+                ? `rotate(-90 ${x + thickness + derived.halfColumnInnerWidthMm + thickness / 2} ${y(span.bottomMm, span.heightMm / 2)})`
+                : undefined
+            }
           >
             divisória
           </text>
         </g>
-      ) : null}
+      ))}
       {fronts.map((front) => {
-        const left = x + thickness + front.column * (columnInner + thickness) + input.drawerGapMm
-        const center = left + derived.frontWidthMm / 2
+        const left =
+          front.kind === "meia"
+            ? x + thickness + front.column * (derived.halfColumnInnerWidthMm + thickness) + input.drawerGapMm
+            : x + thickness + input.drawerGapMm
+        const center = left + front.width / 2
         const top = y(front.bottom, derived.frontHeightMm)
         return (
           <g key={`${front.columnLabel}-${front.label}`}>
             <rect
               x={left}
               y={top}
-              width={derived.frontWidthMm}
+              width={front.width}
               height={derived.frontHeightMm}
               fill="url(#front-diag)"
             />
-            <text x={center} y={top + derived.frontHeightMm / 2} textAnchor="middle" className="draw-label">
-              {input.columnCount === 2 ? (
+            <text
+              x={center}
+              y={top + derived.frontHeightMm / 2}
+              textAnchor="middle"
+              className={derived.mixedRows && front.kind === "meia" ? "draw-face" : "draw-label"}
+              fontSize={
+                derived.mixedRows && front.kind === "meia"
+                  ? Math.min(derived.frontHeightMm * 0.2, front.width * 0.09)
+                  : undefined
+              }
+            >
+              {front.kind === "cheia" ? (
+                <tspan dominantBaseline="middle">{front.label}</tspan>
+              ) : (
                 <>
-                  <tspan x={center} dy="-0.55em">{front.columnLabel}</tspan>
+                  <tspan x={center} dy="-0.55em">
+                    {derived.mixedRows ? front.columnLabel : `coluna ${front.column + 1}`}
+                  </tspan>
                   <tspan x={center} dy="1.15em">{front.label}</tspan>
                 </>
-              ) : (
-                <tspan dominantBaseline="middle">{front.label}</tspan>
               )}
             </text>
           </g>

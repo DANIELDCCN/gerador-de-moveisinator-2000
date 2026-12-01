@@ -38,8 +38,9 @@ export interface GridTranslation {
 
 /**
  * A grade preenchida vira o formulário deste gaveteiro, sem modelo.
- * Porta, nicho, rodízio, montante, travessa e gaveta de largura diferente
- * ficam no aviso e não escrevem um campo pela metade.
+ * Cada faixa é largura toda ou duas metades iguais. Porta, nicho, rodízio,
+ * montante, travessa e gaveta fora desse formato ficam no aviso e não
+ * escrevem um campo pela metade.
  */
 export function translateFrontGrid(
   grid: FrontGrid,
@@ -56,7 +57,16 @@ export function translateFrontGrid(
     if (placements.some((item) => item.type === type)) warnings.push(UNSUPPORTED[type] ?? "")
   }
 
-  applyDrawerLayout(grid, placements.filter((item) => item.type === "gaveta"), known, patch, lines, changes, warnings)
+  applyDrawerLayout(
+    grid,
+    placements.filter((item) => item.type === "gaveta"),
+    known,
+    form.drawerRows,
+    patch,
+    lines,
+    changes,
+    warnings,
+  )
   applyFeetAndPlinth(placements, known, patch, lines, changes, warnings)
   applyOverhang(grid, placements.filter((item) => item.type === "tampo"), known, patch, lines, changes)
   lines.push({
@@ -94,6 +104,7 @@ function applyDrawerLayout(
   grid: FrontGrid,
   drawers: PlacedRegion[],
   known: KnownMeasurements,
+  currentRows: string,
   patch: GridTranslation["patch"],
   lines: EstimateLine[],
   changes: PhotoChange[],
@@ -120,13 +131,38 @@ function applyDrawerLayout(
     lines.push({
       id: "columns",
       label: "Colunas",
-      text: "As colunas não mudam, porque as gavetas da grade não cabem em 1 ou 2 colunas iguais. estimativa",
+      text: "As colunas não mudam, porque as gavetas da grade não cabem em 1 ou 2 metades iguais. estimativa",
       applied: false,
     })
     return
   }
   writeCount(patch, lines, changes, known, "drawerCount", "Gavetas por coluna", "drawers", layout.drawerCount)
   writeCount(patch, lines, changes, known, "columnCount", "Colunas", "columns", layout.columnCount)
+  if (layout.rows) {
+    patch.drawerRows = layout.rows
+    changes.push({
+      field: "drawerRows",
+      label: "Faixas da frente",
+      previous: currentRows.trim(),
+      next: layout.rows,
+      changed: currentRows.trim() !== layout.rows,
+    })
+    lines.push({
+      id: "drawer-rows",
+      label: "Faixas da frente",
+      text: `${layout.rows.split(",").map((row) => (row === "meia" ? "duas metades" : "largura toda")).join(", ")}. estimativa. De cima para baixo.`,
+      applied: true,
+    })
+  } else if (currentRows.trim() !== "") {
+    patch.drawerRows = ""
+    changes.push({
+      field: "drawerRows",
+      label: "Faixas da frente",
+      previous: currentRows.trim(),
+      next: "",
+      changed: true,
+    })
+  }
 }
 
 function applyFeetAndPlinth(
@@ -215,29 +251,31 @@ function applyOverhang(
 function drawerLayout(
   grid: FrontGrid,
   drawers: PlacedRegion[],
-): { ok: true; drawerCount: number; columnCount: 1 | 2 } | { ok: false; warning: string } {
+): { ok: true; drawerCount: number; columnCount: 1 | 2; rows: string } | { ok: false; warning: string } {
   const bands = rowBands(drawers)
   const uneven =
-    "A grade tem gavetas de larguras diferentes. Este gaveteiro ainda não corta isso, então gavetas e colunas do formulário não mudam."
-  const widths = new Set(bands.map((band) => band.length))
-  if (widths.size !== 1) return { ok: false, warning: uneven }
-  const across = bands[0]?.length ?? 0
-  if (across > 2) return { ok: false, warning: uneven }
-  if (across === 1) {
-    if (!bands.every((band) => isFullWidth(grid, band[0]!))) return { ok: false, warning: uneven }
-    if (bands.length < DRAWER_MIN || bands.length > DRAWER_MAX) {
-      return {
-        ok: false,
-        warning: `${bands.length} gavetas passam do limite de ${DRAWER_MIN} a ${DRAWER_MAX}. O número não entra no formulário.`,
-      }
+    "A grade tem gavetas que não são largura toda nem duas metades iguais. Este gaveteiro ainda não corta isso, então gavetas e colunas do formulário não mudam."
+  const kinds = bands.map((band) => bandKind(grid, band))
+  if (kinds.some((kind) => kind == null)) return { ok: false, warning: uneven }
+  const rows = kinds as Array<"cheia" | "meia">
+  if (rows.length < DRAWER_MIN || rows.length > DRAWER_MAX) {
+    return {
+      ok: false,
+      warning: `${rows.length} faixas passam do limite de ${DRAWER_MIN} a ${DRAWER_MAX}. O número não entra no formulário.`,
     }
-    return { ok: true, drawerCount: bands.length, columnCount: 1 }
   }
-  if (!bands.every((band) => isEqualPair(band)) || !columnsAlign(bands)) return { ok: false, warning: uneven }
-  if (bands.length < DRAWER_MIN || bands.length > DRAWER_MAX) {
-    return { ok: false, warning: `${bands.length} gavetas por coluna passam do limite. O número não entra no formulário.` }
-  }
-  return { ok: true, drawerCount: bands.length, columnCount: 2 }
+  const allFull = rows.every((row) => row === "cheia")
+  const allHalf = rows.every((row) => row === "meia")
+  if (allHalf && !columnsAlign(bands)) return { ok: false, warning: uneven }
+  if (allFull) return { ok: true, drawerCount: rows.length, columnCount: 1, rows: "" }
+  if (allHalf) return { ok: true, drawerCount: rows.length, columnCount: 2, rows: "" }
+  return { ok: true, drawerCount: rows.length, columnCount: 1, rows: rows.join(",") }
+}
+
+function bandKind(grid: FrontGrid, band: PlacedRegion[]): "cheia" | "meia" | null {
+  if (band.length === 1 && isFullWidth(grid, band[0]!)) return "cheia"
+  if (band.length === 2 && isEqualPair(band)) return "meia"
+  return null
 }
 
 function rowBands(drawers: PlacedRegion[]): PlacedRegion[][] {

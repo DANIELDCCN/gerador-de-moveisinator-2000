@@ -15,7 +15,7 @@ export function ProjectResults({ project }: { project: FurnitureProject }) {
         <div>
           <h2>{project.projectName}</h2>
           <p>
-            {formatMm(input.heightMm)} × {formatMm(input.widthMm)} × {formatMm(input.depthMm)}. {drawerSummary(input, derived.totalDrawerCount)}{" "}
+            {formatMm(input.heightMm)} × {formatMm(input.widthMm)} × {formatMm(input.depthMm)}. {drawerSummary(input, derived)}{" "}
             {project.slideLabel} de {formatMm(derived.slideLengthMm)}.
           </p>
         </div>
@@ -211,8 +211,14 @@ function Stat({ label, value, note }: { label: string; value: string; note: stri
   )
 }
 
-function drawerSummary(input: FurnitureProject["input"], total: number): string {
+function drawerSummary(input: FurnitureProject["input"], derived: FurnitureProject["derived"]): string {
+  const total = derived.totalDrawerCount
   const noun = total === 1 ? "gaveta" : "gavetas"
+  if (derived.mixedRows) {
+    const full = derived.drawerRows.filter((row) => row === "cheia").length
+    const half = derived.drawerRows.filter((row) => row === "meia").length
+    return `${total} ${noun} em ${derived.drawerRows.length} faixas: ${full} na largura toda e ${half} com duas metades.`
+  }
   if (input.columnCount === 1) return `${total} ${noun}.`
   return `${total} ${noun} em 2 colunas, ${input.drawerCount} por coluna.`
 }

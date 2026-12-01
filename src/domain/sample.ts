@@ -12,6 +12,7 @@ export const SAMPLE_INPUT: GaveteiroInput = {
   backThicknessMm: 3,
   drawerCount: 4,
   columnCount: 1,
+  drawerRows: [],
   plinthEnabled: true,
   plinthHeightMm: 80,
   slideLengthMm: null,

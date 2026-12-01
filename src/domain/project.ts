@@ -148,9 +148,11 @@ export function generateProject(
   const slideLabel = config.slideTypes.find((type) => type.id === input.slideTypeId)?.label ?? "Corrediça"
   const projectName = input.projectName.trim() || "Gaveteiro"
   const constructionBits = [
-    input.columnCount === 2
-      ? `${config.constructionSummary} Duas colunas de gavetas, com a mesma quantidade em cada uma, separadas por uma divisória reta entre o tampo e a base.`
-      : config.constructionSummary,
+    derived.mixedRows
+      ? `${config.constructionSummary} As faixas misturam gaveta na largura toda e duas metades iguais. A divisória só existe nas faixas de metades.`
+      : input.columnCount === 2
+        ? `${config.constructionSummary} Duas colunas de gavetas, com a mesma quantidade em cada uma, separadas por uma divisória reta entre o tampo e a base.`
+        : config.constructionSummary,
   ]
   if (derived.feetHeightMm > 0) {
     constructionBits.push(
