@@ -22,7 +22,10 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
       aria-labelledby="dados-titulo"
     >
       <h2 id="dados-titulo">Dados do gaveteiro</h2>
-      <p>Medidas externas, em milímetros. A conta usa exatamente o que está aqui.</p>
+      <p>
+        Medidas externas, em milímetros. A conta usa exatamente o que está aqui. Se o campo diz da foto, o número é
+        estimativa, não medida de trena.
+      </p>
       <div className="actions">
         <button type="button" className="btn btn-secondary" onClick={onSample}>
           Carregar exemplo 900 × 600 × 450 mm, 4 gavetas
@@ -54,7 +57,7 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         label="Altura externa"
         value={form.heightMm}
         suffix="mm"
-        hint="Do piso ao topo, incluindo o roda-pé se houver."
+        hint={measureHint("Do piso ao topo, incluindo o roda-pé se houver.", fromPhoto("heightMm"))}
         error={message("heightMm")}
         fromPhoto={fromPhoto("heightMm")}
         onChange={(heightMm) => onChange({ heightMm })}
@@ -64,7 +67,7 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         label="Largura externa"
         value={form.widthMm}
         suffix="mm"
-        hint="De uma lateral até a outra, por fora."
+        hint={measureHint("De uma lateral até a outra, por fora.", fromPhoto("widthMm"))}
         error={message("widthMm")}
         fromPhoto={fromPhoto("widthMm")}
         onChange={(widthMm) => onChange({ widthMm })}
@@ -74,7 +77,7 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         label="Profundidade externa"
         value={form.depthMm}
         suffix="mm"
-        hint="Da frente até o painel traseiro, por fora."
+        hint={measureHint("Da frente até o painel traseiro, por fora.", fromPhoto("depthMm"))}
         error={message("depthMm")}
         fromPhoto={fromPhoto("depthMm")}
         onChange={(depthMm) => onChange({ depthMm })}
@@ -133,7 +136,7 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
       <fieldset id="columnCount">
         <legend>
           Colunas
-          {fromPhoto("columnCount") ? <span className="badge photo-tag">da foto</span> : null}
+          {fromPhoto("columnCount") ? <PhotoTag /> : null}
         </legend>
         <p id="colunas-dica" className="hint">
           1 coluna é uma pilha só. 2 colunas ganham uma divisória reta no centro e o mesmo número de gavetas em cada lado.
@@ -315,6 +318,20 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
   )
 }
 
+function measureHint(base: string, fromPhoto: boolean): string {
+  if (!fromPhoto) return base
+  return `${base} Estimativa da foto, não é medida. O valor está em milímetros.`
+}
+
+function PhotoTag() {
+  return (
+    <>
+      <span className="badge photo-tag">da foto</span>
+      <span className="photo-estimate-note">estimativa</span>
+    </>
+  )
+}
+
 function TextField({
   id,
   label,
@@ -360,7 +377,7 @@ function NumberField({
     <div className={error ? "field has-error" : "field"}>
       <label htmlFor={id}>
         {label}
-        {fromPhoto ? <span className="badge photo-tag">da foto</span> : null}
+        {fromPhoto ? <PhotoTag /> : null}
       </label>
       {hint ? (
         <p id={hintId} className="hint">

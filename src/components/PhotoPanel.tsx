@@ -1,7 +1,19 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { photoEstimateEntries } from "../config/photoEstimates"
 import type { FormState } from "../form/parse"
+import { FrontGridView } from "./FrontGrid"
 import { readGeminiKey, writeGeminiKey } from "../vision/keyStorage"
-import { PHOTO_FIELDS, knownFromForm, mergePhotoReading, type MergeResult, type PhotoChange, type PhotoField } from "../vision/merge"
+import { buildFrontGrid, CELL_OPTIONS, DEFAULT_CELL_CM, type CellCm } from "../vision/grid"
+import {
+  knownFromForm,
+  mergePhotoReading,
+  photoUndoSnapshot,
+  scaleSourceSummary,
+  type MergeResult,
+  type PhotoChange,
+  type PhotoField,
+  type PhotoUndoSnapshot,
+} from "../vision/merge"
 import { VisionError } from "../vision/messages"
 import { GEMINI_MODEL, readFurniturePhoto } from "../vision/reading"
 
@@ -13,20 +25,17 @@ interface Props {
   onUndo: (patch: Partial<FormState>, photoFields: readonly PhotoField[]) => void
 }
 
-interface UndoState {
-  previous: Partial<FormState>
-  tags: readonly PhotoField[]
-}
-
 export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: Props) {
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const previewRef = useRef<string | null>(null)
   const [apiKey, setApiKey] = useState("")
   const [report, setReport] = useState<MergeResult | null>(null)
-  const [undo, setUndo] = useState<UndoState | null>(null)
+  const [undo, setUndo] = useState<PhotoUndoSnapshot | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
+  const [cellCm, setCellCm] = useState<CellCm>(DEFAULT_CELL_CM)
+  const grid = useMemo(() => buildFrontGrid(form.widthMm, form.heightMm, cellCm), [form.widthMm, form.heightMm, cellCm])
 
   useEffect(() => {
     setApiKey(readGeminiKey())
@@ -78,12 +87,9 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
       const merged = mergePhotoReading(knownFromForm(form), result)
       setReport(merged)
       if (Object.keys(merged.patch).length > 0) {
-        const previous: Partial<FormState> = {}
-        for (const field of PHOTO_FIELDS) {
-          if (merged.patch[field] !== undefined) previous[field] = form[field]
-        }
+        const snapshot = photoUndoSnapshot(form, merged.patch, photoFields)
         onApply(merged.patch)
-        setUndo({ previous, tags: photoFields })
+        setUndo(snapshot)
       }
     } catch (error) {
       setMessage(error instanceof VisionError ? error.message : "Não foi possível ler a foto.")
@@ -108,10 +114,47 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
       <form onSubmit={(event) => event.preventDefault()}>
         <h2 id="foto-titulo">Foto do móvel</h2>
         <p>
-          Uma leitura bem-sucedida vira a estimativa principal: ela entra direto nos campos que consegue inferir e
-          substitui o exemplo ou o que você tinha digitado. O projeto recalcula na hora. Cada campo continua editável.
-          O que você alterar depois fica, até analisar outra foto.
+          Uma leitura bem-sucedida entra nos campos que consegue inferir e substitui o exemplo ou o que você tinha
+          digitado. Altura, largura e profundidade podem vir em centímetros estimados. O formulário grava milímetros
+          (1 cm = 10 mm) e marca o campo como da foto. É estimativa, não medida de trena. Se já houver uma medida
+          válida, ela é a âncora e o resto acompanha a proporção. Sem medida válida, a escala vem de um objeto
+          conhecido na foto ou de um tamanho típico. O que você alterar depois fica, até analisar outra foto. Desfazer
+          devolve o formulário anterior.
         </p>
+        <fieldset>
+          <legend>Tamanho da célula da grade</legend>
+          <p id="celula-dica" className="hint">
+            A grade da fachada usa esta célula. O padrão é 5 cm. Trocar a célula ou uma medida do formulário refaz a
+            grade. A profundidade não entra aqui. O Gemini ainda não preenche as células.
+          </p>
+          <div className="choices" role="radiogroup" aria-describedby="celula-dica">
+            {CELL_OPTIONS.map((option) => {
+              const selected = cellCm === option.cm
+              return (
+                <label key={option.cm} className={selected ? "choice is-on" : "choice"}>
+                  <input
+                    type="radio"
+                    name="cellCm"
+                    value={option.cm}
+                    checked={selected}
+                    onChange={() => setCellCm(option.cm)}
+                  />
+                  <span>
+                    <strong>{option.label}</strong>
+                    <span className="choice-state">{selected ? "Selecionado" : "Não selecionado"}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </fieldset>
+        {grid.ok ? (
+          <FrontGridView grid={grid.grid} />
+        ) : (
+          <p className="callout" role="status">
+            <span className="badge">Nota</span> {grid.message}
+          </p>
+        )}
         <div className="field file-field">
           <label htmlFor="foto" className="btn btn-secondary">
             Escolher uma imagem
@@ -167,21 +210,17 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
         {report ? (
           <div className="confirm" role="region" aria-live="polite" aria-labelledby="resultado-visao">
             <h3 id="resultado-visao">Estimativa da foto</h3>
+            <p>{scaleSourceSummary(report.scaleSource)}</p>
             {wroteThisReading ? (
               <p>
                 Esta análise já está no formulário e o projeto foi recalculado. Campos marcados com{" "}
-                <span className="badge photo-tag">da foto</span> vieram dela. Edite o que quiser: essa edição não é
-                reescrita, a menos que você analise uma foto de novo.
+                <span className="badge photo-tag">da foto</span>
+                <span className="photo-estimate-note">estimativa</span> vieram dela. Edite o que quiser: essa edição
+                não é reescrita, a menos que você analise uma foto de novo.
               </p>
             ) : (
               <p>Esta leitura não alterou o formulário.</p>
             )}
-            {report.needsAnchor ? (
-              <p>
-                Sem uma medida válida em milímetros, a proporção não vira tamanho. Carregue o exemplo ou informe uma
-                medida e analise de novo.
-              </p>
-            ) : null}
             {changed.length > 0 ? (
               <>
                 <h4>O que mudou</h4>
@@ -221,6 +260,25 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
             ) : null}
           </div>
         ) : null}
+        <details>
+          <summary>Tamanhos típicos e objetos de escala [CONFIRMAR]</summary>
+          <p>
+            Usados só na estimativa da foto, quando o formulário não tem medida válida. Não entram no corte e não
+            mudam os valores de <code>src/config/carpentry.ts</code>. A lista está em{" "}
+            <code>src/config/photoEstimates.ts</code>.
+          </p>
+          <dl className="ref-list">
+            {photoEstimateEntries().map((entry) => (
+              <div key={entry.id}>
+                <dt>{entry.label}</dt>
+                <dd>
+                  <strong>{entry.value}</strong>
+                  <span>{entry.why}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       </form>
     </section>
   )

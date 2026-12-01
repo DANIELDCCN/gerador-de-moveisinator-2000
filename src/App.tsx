@@ -28,8 +28,10 @@ export default function App() {
         <p className="eyebrow">Oficina Clara</p>
         <h1>Projeto de gaveteiro em MDF</h1>
         <p className="lede">
-          Você informa as medidas. A conta é determinística: a mesma entrada gera sempre as mesmas peças, o mesmo corte
-          e a mesma lista de materiais. Nenhum modelo inventa milímetro.
+          Você informa as medidas, ou pede uma estimativa pela foto. A foto pode estimar altura, largura e profundidade
+          em centímetros. Esse número é sempre estimativa, nunca medida de trena, e o formulário grava milímetros. A
+          conta das peças é determinística: a mesma entrada gera sempre as mesmas peças, o mesmo corte e a mesma lista
+          de materiais.
         </p>
         <div className="ticks" aria-hidden="true" />
       </header>
