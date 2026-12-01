@@ -319,7 +319,7 @@ summary { cursor: pointer; font-size: 1.1rem; }
 .draw-label, .draw-dim text {
   fill: #161616;
   font-family: "Atkinson Hyperlegible", sans-serif;
-  font-size: 28px;
+  font-size: var(--draw-size, 48px);
   font-weight: 700;
 }
 
@@ -341,6 +341,20 @@ summary { cursor: pointer; font-size: 1.1rem; }
 
 table { width: 100%; border-collapse: collapse; }
 
+table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+table tr { display: block; border-bottom: 3px solid #161616; padding: 0.35rem 0.7rem; }
+
+table td {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, 34%) 1fr;
+  gap: 0.35rem 0.8rem;
+  border: 0;
+  padding: 0.28rem 0;
+}
+
+table td::before { content: attr(data-label); font-weight: 700; }
+
 caption {
   text-align: left;
   font-weight: 700;
@@ -349,6 +363,10 @@ caption {
 }
 
 th, td { border-top: 1px solid #161616; text-align: left; padding: 0.55rem 0.65rem; vertical-align: top; }
+
+.table-wrap table { width: 100%; max-width: 100%; }
+
+table tr { box-sizing: border-box; max-width: 100%; }
 
 th { border-bottom: 3px solid #161616; }
 
@@ -487,17 +505,11 @@ code { font-family: ui-monospace, "Cascadia Code", monospace; font-size: 0.92em;
 
 @media (min-width: 1100px) {
   .layout { grid-template-columns: minmax(22rem, 34rem) minmax(0, 1fr); align-items: start; }
-  .schematic { grid-template-columns: 1.1fr 0.9fr; }
-  .measures { grid-column: 1 / -1; }
 }
 
 @media (max-width: 800px) {
   :root { font-size: 18px; }
   .choices { grid-template-columns: 1fr; }
-  table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  table tr { display: block; border-bottom: 3px solid #161616; padding: 0.4rem 0; }
-  table td { display: grid; grid-template-columns: minmax(7.5rem, 38%) 1fr; gap: 0.35rem; border: 0; }
-  table td::before { content: attr(data-label); font-weight: 700; }
 }
 
 @media print {

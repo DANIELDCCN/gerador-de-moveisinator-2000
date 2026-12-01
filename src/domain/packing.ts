@@ -7,6 +7,7 @@ export interface PackablePart {
   bMm: number
   thicknessMm: number
   material: string
+  jointLabel?: string | null
 }
 
 export interface PackOptions {
@@ -164,6 +165,7 @@ function place(sheet: WorkingSheet, part: PackablePart, spot: Candidate, kerfMm:
     bMm: spot.h,
     rotated: spot.rotated,
     thicknessMm: part.thicknessMm,
+    jointLabel: part.jointLabel ?? null,
   })
   // A folga da serra vale dos quatro lados. Sem isso, uma peça colocada
   // acima ou à esquerda de outra encosta com menos kerf do que o pedido.

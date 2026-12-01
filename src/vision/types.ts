@@ -14,8 +14,11 @@ export interface GeminiFurnitureReading {
   doorCount: number | null
   /** Números relativos, não centímetros. */
   proportions: { height: number; width: number; depth: number } | null
-  /** Chute direto do modelo, em centímetros. A junção não copia isso para o formulário. */
-  estimatedCm: { height: number; width: number; depth: number } | null
+  /**
+   * Chute do modelo, em centímetros. Sem âncora no formulário, cada eixo positivo
+   * entra no formulário como estimativa do Gemini. Eixo ausente fica null.
+   */
+  estimatedCm: { height: number | null; width: number | null; depth: number | null } | null
   /** Objeto de escala visto na foto, se a leitura apontar um. */
   knownObject: {
     id: string
@@ -28,6 +31,12 @@ export interface GeminiFurnitureReading {
   /** 0 a 1. */
   confidence: number | null
   notes: string
+  /** null quando a foto não mostra. */
+  raisedFeet: "sim" | "nao" | null
+  /** null quando a foto não mostra se o tampo sobra. */
+  topOverhang: "sim" | "nao" | null
+  /** null quando a foto não mostra moldura. */
+  frame: "nenhuma" | "base" | "tampo" | "ambas" | null
 }
 
 export interface VisionRequest {

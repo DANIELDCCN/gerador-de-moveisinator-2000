@@ -1,4 +1,5 @@
 import { CARPENTRY } from "../config/carpentry"
+import { DEFAULT_MATERIALS } from "./materials"
 import type { GaveteiroInput } from "./types"
 
 /** Cômoda de exemplo: 900 × 600 × 450 mm, 4 gavetas, MDF 15 mm. */
@@ -21,4 +22,10 @@ export const SAMPLE_INPUT: GaveteiroInput = {
   slideClearancePerSideMm: CARPENTRY.slideClearancePerSideMm,
   drawerGapMm: CARPENTRY.drawerGapMm,
   sheetMarginMm: CARPENTRY.defaultSheetMarginMm,
+  feetEnabled: false,
+  feetHeightMm: CARPENTRY.defaultFeetHeightMm,
+  topOverhangMm: 0,
+  frame: "nenhuma",
+  frameHeightMm: CARPENTRY.defaultFrameHeightMm,
+  materials: DEFAULT_MATERIALS,
 }

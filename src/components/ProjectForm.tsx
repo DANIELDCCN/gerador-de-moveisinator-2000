@@ -1,4 +1,5 @@
 import { CARPENTRY, referenceCatalog } from "../config/carpentry"
+import { MATERIALS } from "../domain/materials"
 import type { FieldError } from "../domain/types"
 import type { FormState } from "../form/parse"
 import type { PhotoField } from "../vision/merge"
@@ -8,11 +9,12 @@ interface Props {
   errors: FieldError[]
   slideHint: string | null
   photoFields: readonly PhotoField[]
+  photoNotes: Partial<Record<"heightMm" | "widthMm" | "depthMm", string>>
   onChange: (patch: Partial<FormState>) => void
   onSample: () => void
 }
 
-export function ProjectForm({ form, errors, slideHint, photoFields, onChange, onSample }: Props) {
+export function ProjectForm({ form, errors, slideHint, photoFields, photoNotes, onChange, onSample }: Props) {
   const message = (field: string) => errors.find((error) => error.field === field)?.message
   const fromPhoto = (field: PhotoField) => photoFields.includes(field)
   return (
@@ -57,9 +59,10 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         label="Altura externa"
         value={form.heightMm}
         suffix="mm"
-        hint={measureHint("Do piso ao topo, incluindo o roda-pé se houver.", fromPhoto("heightMm"))}
+        hint={measureHint("Do piso ao topo, incluindo o roda-pé se houver.", fromPhoto("heightMm"), photoNotes.heightMm)}
         error={message("heightMm")}
         fromPhoto={fromPhoto("heightMm")}
+        photoNote={photoNotes.heightMm}
         onChange={(heightMm) => onChange({ heightMm })}
       />
       <NumberField
@@ -67,9 +70,10 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         label="Largura externa"
         value={form.widthMm}
         suffix="mm"
-        hint={measureHint("De uma lateral até a outra, por fora.", fromPhoto("widthMm"))}
+        hint={measureHint("De uma lateral até a outra, por fora.", fromPhoto("widthMm"), photoNotes.widthMm)}
         error={message("widthMm")}
         fromPhoto={fromPhoto("widthMm")}
+        photoNote={photoNotes.widthMm}
         onChange={(widthMm) => onChange({ widthMm })}
       />
       <NumberField
@@ -77,9 +81,10 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         label="Profundidade externa"
         value={form.depthMm}
         suffix="mm"
-        hint={measureHint("Da frente até o painel traseiro, por fora.", fromPhoto("depthMm"))}
+        hint={measureHint("Da frente até o painel traseiro, por fora.", fromPhoto("depthMm"), photoNotes.depthMm)}
         error={message("depthMm")}
         fromPhoto={fromPhoto("depthMm")}
+        photoNote={photoNotes.depthMm}
         onChange={(depthMm) => onChange({ depthMm })}
       />
 
@@ -176,15 +181,110 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         onChange={(drawerCount) => onChange({ drawerCount })}
       />
 
+      <div className={form.feetEnabled ? "choice is-on checkline" : "choice checkline"}>
+        <label>
+          <input
+            type="checkbox"
+            checked={form.feetEnabled}
+            onChange={(event) =>
+              onChange({
+                feetEnabled: event.target.checked,
+                plinthEnabled: event.target.checked ? false : form.plinthEnabled,
+              })
+            }
+          />
+          <span>
+            <strong>
+              Com pés levantados
+              {fromPhoto("feetEnabled") ? <PhotoTag /> : null}
+            </strong>
+            <span className="choice-state">{form.feetEnabled ? "Marcado" : "Desmarcado"}</span>
+          </span>
+        </label>
+      </div>
+      <p className="hint">
+        O corpo fica acima dos pés. Pé curvo vira um pé reto de {CARPENTRY.defaultFeetSectionMm} × {CARPENTRY.defaultFeetSectionMm} mm,
+        sem entalhe. Com pés, o roda-pé sai da conta.
+      </p>
+      <NumberField
+        id="feetHeightMm"
+        label="Altura dos pés"
+        value={form.feetHeightMm}
+        suffix="mm"
+        hint={
+          form.feetEnabled
+            ? "Do piso até o corpo. Entra na altura externa."
+            : "Não entra nesta conta enquanto os pés estiverem desmarcados. O valor fica guardado."
+        }
+        error={message("feetHeightMm")}
+        fromPhoto={fromPhoto("feetHeightMm")}
+        onChange={(feetHeightMm) => onChange({ feetHeightMm })}
+      />
+
+      <NumberField
+        id="topOverhangMm"
+        label="Sobra do tampo"
+        value={form.topOverhangMm}
+        suffix="mm"
+        hint="0 mantém o tampo entre as laterais. Acima de 0, o tampo fica por cima e sobra esse tanto na frente e em cada lateral."
+        error={message("topOverhangMm")}
+        fromPhoto={fromPhoto("topOverhangMm")}
+        onChange={(topOverhangMm) => onChange({ topOverhangMm })}
+      />
+
+      <div className="field">
+        <label htmlFor="frame">
+          Moldura
+          {fromPhoto("frame") ? <PhotoTag /> : null}
+        </label>
+        <p id="moldura-dica" className="hint">
+          Peças retas em volta da base, do tampo, ou das duas. Sem entalhe e sem curva.
+        </p>
+        <select
+          id="frame"
+          value={form.frame}
+          aria-describedby="moldura-dica"
+          onChange={(event) => onChange({ frame: event.target.value })}
+        >
+          <option value="nenhuma">Nenhuma</option>
+          <option value="base">Na base</option>
+          <option value="tampo">No tampo</option>
+          <option value="ambas">Na base e no tampo</option>
+        </select>
+        {message("frame") ? <FieldError message={message("frame")!} /> : null}
+      </div>
+      <NumberField
+        id="frameHeightMm"
+        label="Altura da face da moldura"
+        value={form.frameHeightMm}
+        suffix="mm"
+        hint={
+          form.frame === "nenhuma"
+            ? "Não entra nesta conta enquanto a moldura estiver em nenhuma. O valor fica guardado."
+            : "Altura da faixa reta. A espessura é a do corpo e é o quanto ela sai para fora."
+        }
+        error={message("frameHeightMm")}
+        fromPhoto={fromPhoto("frameHeightMm")}
+        onChange={(frameHeightMm) => onChange({ frameHeightMm })}
+      />
+
       <div className={form.plinthEnabled ? "choice is-on checkline" : "choice checkline"}>
         <label>
           <input
             type="checkbox"
             checked={form.plinthEnabled}
-            onChange={(event) => onChange({ plinthEnabled: event.target.checked })}
+            onChange={(event) =>
+              onChange({
+                plinthEnabled: event.target.checked,
+                feetEnabled: event.target.checked ? false : form.feetEnabled,
+              })
+            }
           />
           <span>
-            <strong>Com roda-pé</strong>
+            <strong>
+              Com roda-pé
+              {fromPhoto("plinthEnabled") ? <PhotoTag /> : null}
+            </strong>
             <span className="choice-state">{form.plinthEnabled ? "Marcado" : "Desmarcado"}</span>
           </span>
         </label>
@@ -202,6 +302,54 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
         error={message("plinthHeightMm")}
         onChange={(plinthHeightMm) => onChange({ plinthHeightMm })}
       />
+
+      <fieldset>
+        <legend>Material de cada parte</legend>
+        <p className="hint">
+          O plano de corte separa por material. Metal não entra na chapa: vai só para a lista de compras. Madeira maciça
+          não leva fita de borda.
+        </p>
+        <MaterialField
+          id="materialCarcass"
+          label="Corpo"
+          hint="Laterais, tampo, base, divisória, roda-pé e moldura."
+          value={form.materialCarcass}
+          error={message("materialCarcass")}
+          onChange={(materialCarcass) => onChange({ materialCarcass })}
+        />
+        <MaterialField
+          id="materialBack"
+          label="Fundo"
+          hint="Painel traseiro e fundo das gavetas."
+          value={form.materialBack}
+          error={message("materialBack")}
+          onChange={(materialBack) => onChange({ materialBack })}
+        />
+        <MaterialField
+          id="materialFronts"
+          label="Frentes"
+          hint="Frentes decorativas das gavetas."
+          value={form.materialFronts}
+          error={message("materialFronts")}
+          onChange={(materialFronts) => onChange({ materialFronts })}
+        />
+        <MaterialField
+          id="materialDrawerBox"
+          label="Caixas das gavetas"
+          hint="Laterais, frente e contrafrente da caixa."
+          value={form.materialDrawerBox}
+          error={message("materialDrawerBox")}
+          onChange={(materialDrawerBox) => onChange({ materialDrawerBox })}
+        />
+        <MaterialField
+          id="materialFeet"
+          label="Pés"
+          hint="Só entra na conta quando os pés estão marcados."
+          value={form.materialFeet}
+          error={message("materialFeet")}
+          onChange={(materialFeet) => onChange({ materialFeet })}
+        />
+      </fieldset>
 
       <div className="field">
         <label htmlFor="slideTypeId">Tipo de corrediça</label>
@@ -318,16 +466,16 @@ export function ProjectForm({ form, errors, slideHint, photoFields, onChange, on
   )
 }
 
-function measureHint(base: string, fromPhoto: boolean): string {
+function measureHint(base: string, fromPhoto: boolean, photoNote?: string): string {
   if (!fromPhoto) return base
-  return `${base} Estimativa da foto, não é medida. O valor está em milímetros.`
+  return `${base} ${photoNote ?? "Estimativa da foto, não é medida. O valor está em milímetros."}`
 }
 
-function PhotoTag() {
+function PhotoTag({ note }: { note?: string }) {
   return (
     <>
       <span className="badge photo-tag">da foto</span>
-      <span className="photo-estimate-note">estimativa</span>
+      <span className="photo-estimate-note">{note ?? "estimativa"}</span>
     </>
   )
 }
@@ -359,6 +507,7 @@ function NumberField({
   hint,
   error,
   fromPhoto,
+  photoNote,
   onChange,
 }: {
   id: string
@@ -368,6 +517,7 @@ function NumberField({
   hint?: string
   error?: string
   fromPhoto?: boolean
+  photoNote?: string
   onChange: (value: string) => void
 }) {
   const hintId = hint ? `${id}-dica` : undefined
@@ -377,7 +527,7 @@ function NumberField({
     <div className={error ? "field has-error" : "field"}>
       <label htmlFor={id}>
         {label}
-        {fromPhoto ? <PhotoTag /> : null}
+        {fromPhoto ? <PhotoTag note={photoNote} /> : null}
       </label>
       {hint ? (
         <p id={hintId} className="hint">
@@ -396,6 +546,47 @@ function NumberField({
         />
         <span className="suffix">{suffix}</span>
       </div>
+      {error ? <FieldError id={errorId} message={error} /> : null}
+    </div>
+  )
+}
+
+function MaterialField({
+  id,
+  label,
+  hint,
+  value,
+  error,
+  onChange,
+}: {
+  id: string
+  label: string
+  hint: string
+  value: string
+  error?: string
+  onChange: (value: string) => void
+}) {
+  const hintId = `${id}-dica`
+  const errorId = error ? `${id}-erro` : undefined
+  return (
+    <div className={error ? "field has-error" : "field"}>
+      <label htmlFor={id}>{label}</label>
+      <p id={hintId} className="hint">
+        {hint}
+      </p>
+      <select
+        id={id}
+        value={value}
+        aria-describedby={errorId ? `${hintId} ${errorId}` : hintId}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {MATERIALS.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+            {option.supply === "pronto" ? " (compra pronta, sem chapa)" : ""}
+          </option>
+        ))}
+      </select>
       {error ? <FieldError id={errorId} message={error} /> : null}
     </div>
   )

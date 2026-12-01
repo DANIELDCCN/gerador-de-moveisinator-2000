@@ -4,8 +4,25 @@ import { buildSteps } from "./assembly"
 import { buildBom } from "./bom"
 import { formatMm, formatNumber } from "./format"
 import { buildParts, computeDerived, groupParts, validateInput } from "./gaveteiro"
+import { splitOversizedParts } from "./joints"
 import { findPackingProblems, packParts } from "./packing"
-import type { FurnitureProject, GaveteiroInput, GenerateResult } from "./types"
+import type { AssemblyStep, CutPart, FurnitureProject, GaveteiroInput, GenerateResult } from "./types"
+
+function appendJointStep(steps: AssemblyStep[], parts: CutPart[], config: CarpentryConfig): AssemblyStep[] {
+  const joined = parts.filter((part) => part.joint)
+  if (joined.length === 0) return steps
+  const sources = [...new Set(joined.map((part) => part.joint!.sourceId))]
+  const step: AssemblyStep = {
+    id: "joints",
+    title: "Unir as emendas",
+    body: `Estas peças não couberam inteiras na chapa e foram divididas: ${sources.join(", ")}. O código do trecho leva um sufixo, como ${sources[0]}-1. A lista diz a medida e a quantos milímetros do início fica a emenda. Una de topo, com cola e parafusos, sem entalhe.`,
+    pieces: sources,
+    hardware: [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
+  }
+  const finish = steps.findIndex((item) => item.id === "finish")
+  if (finish < 0) return [...steps, step]
+  return [...steps.slice(0, finish), step, ...steps.slice(finish)]
+}
 
 function unsupported(config: CarpentryConfig): string | null {
   if (config.frontStyle !== "embutida") {
@@ -34,15 +51,25 @@ export function generateProject(
   if (errors.length > 0) return { ok: false, errors }
 
   const derived = computeDerived(input, config)
-  const parts = buildParts(input, derived, config)
+  const built = buildParts(input, derived, config)
+  const split = splitOversizedParts(built, {
+    sheetLengthMm: input.sheetLengthMm,
+    sheetWidthMm: input.sheetWidthMm,
+    marginMm: input.sheetMarginMm,
+    minPartMm: config.minPartMm,
+  })
+  if (split.errors.length > 0) return { ok: false, errors: split.errors }
+  const parts = split.parts
+  const sheetParts = parts.filter((part) => part.cutFromSheet)
   const packed = packParts(
-    parts.map((part) => ({
+    sheetParts.map((part) => ({
       id: part.id,
       name: part.name,
       aMm: part.aMm,
       bMm: part.bMm,
       thicknessMm: part.thicknessMm,
       material: part.material,
+      jointLabel: part.joint?.short ?? null,
     })),
     {
       sheetLengthMm: input.sheetLengthMm,
@@ -76,7 +103,7 @@ export function generateProject(
   }
 
   const placedIds = new Set(packed.sheets.flatMap((sheet) => sheet.placements.map((item) => item.id)))
-  if (placedIds.size !== parts.length) {
+  if (placedIds.size !== sheetParts.length) {
     return {
       ok: false,
       errors: [{ field: "sheetLengthMm", message: "O plano de corte não posicionou todas as peças." }],
@@ -103,13 +130,43 @@ export function generateProject(
       "Esse comprimento de corrediça não está na lista comercial do arquivo de referência. Confira se a peça existe para comprar.",
     )
   }
+  if (input.feetEnabled && input.plinthEnabled) {
+    warnings.push("Com pés levantados não há roda-pé. A altura do roda-pé ficou de fora desta conta.")
+  }
+  if (input.feetEnabled) {
+    warnings.push(
+      `Os quatro pés são retos, de seção ${formatMm(derived.feetSectionMm)}, no lugar de um pé curvo. Sem entalhe, sem tupia e sem curva.`,
+    )
+  }
+  const joinedSources = [...new Set(parts.filter((part) => part.joint).map((part) => part.joint!.sourceId))]
+  if (joinedSources.length > 0) {
+    warnings.push(
+      `Peça maior que a chapa foi dividida com emenda reta: ${joinedSources.join(", ")}. O plano e a lista marcam o trecho e onde a emenda fica.`,
+    )
+  }
 
   const slideLabel = config.slideTypes.find((type) => type.id === input.slideTypeId)?.label ?? "Corrediça"
   const projectName = input.projectName.trim() || "Gaveteiro"
-  const construction =
+  const constructionBits = [
     input.columnCount === 2
       ? `${config.constructionSummary} Duas colunas de gavetas, com a mesma quantidade em cada uma, separadas por uma divisória reta entre o tampo e a base.`
-      : config.constructionSummary
+      : config.constructionSummary,
+  ]
+  if (derived.feetHeightMm > 0) {
+    constructionBits.push(
+      `O corpo fica acima de quatro pés retos de ${formatMm(derived.feetHeightMm)}, equivalentes a pés curvos. Não há roda-pé.`,
+    )
+  }
+  if (derived.topSitsOnCarcass) {
+    constructionBits.push(
+      `O tampo fica por cima das laterais e sobra ${formatMm(derived.topOverhangMm)} na frente e em cada lateral.`,
+    )
+  }
+  if (derived.hasBaseFrame || derived.hasTopFrame) {
+    const where = derived.hasBaseFrame && derived.hasTopFrame ? "na base e no tampo" : derived.hasBaseFrame ? "na base" : "no tampo"
+    constructionBits.push(`Há moldura reta ${where}, em peças retas de face ${formatMm(derived.frameHeightMm)}.`)
+  }
+  const construction = constructionBits.join(" ")
 
   const project: FurnitureProject = {
     input,
@@ -122,7 +179,7 @@ export function generateProject(
     sheets: packed.sheets,
     edgeBand,
     bom: lines,
-    steps: buildSteps(input, derived, config),
+    steps: appendJointStep(buildSteps(input, derived, config), parts, config),
     warnings,
     calculations: derived.calculations,
   }

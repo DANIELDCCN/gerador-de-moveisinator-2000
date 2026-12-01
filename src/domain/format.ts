@@ -26,6 +26,6 @@ export function formatCut(aMm: number, bMm: number, thicknessMm: number): string
   return `${formatNumber(aMm)} × ${formatNumber(bMm)} × ${formatNumber(thicknessMm)} mm`
 }
 
-export function materialName(thicknessMm: number): string {
-  return `MDF ${formatNumber(thicknessMm)} mm`
+export function materialName(thicknessMm: number, label = "MDF"): string {
+  return `${label} ${formatNumber(thicknessMm)} mm`
 }

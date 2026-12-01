@@ -10,6 +10,7 @@ import { photoFieldsAfterAnalysis, photoFieldsAfterEdit, type PhotoField } from 
 export default function App() {
   const [form, setForm] = useState<FormState>(sampleForm)
   const [photoFields, setPhotoFields] = useState<PhotoField[]>([])
+  const [photoNotes, setPhotoNotes] = useState<Partial<Record<"heightMm" | "widthMm" | "depthMm", string>>>({})
   const [formEpoch, setFormEpoch] = useState(0)
   const parsed = useMemo(() => parseForm(form), [form])
   const result = useMemo(() => (parsed.input ? generateProject(parsed.input) : null), [parsed])
@@ -55,13 +56,15 @@ export default function App() {
             form={form}
             photoFields={photoFields}
             resetSignal={formEpoch}
-            onApply={(patch) => {
+            onApply={(patch, notes) => {
               setForm((current) => ({ ...current, ...patch }))
               setPhotoFields((current) => photoFieldsAfterAnalysis(current, patch))
+              setPhotoNotes((current) => ({ ...current, ...notes }))
             }}
             onUndo={(patch, tags) => {
               setForm((current) => ({ ...current, ...patch }))
               setPhotoFields([...tags])
+              setPhotoNotes({})
             }}
           />
           <ProjectForm
@@ -69,13 +72,20 @@ export default function App() {
             errors={errors}
             slideHint={slideHint}
             photoFields={photoFields}
+            photoNotes={photoNotes}
             onChange={(patch) => {
               setForm((current) => ({ ...current, ...patch }))
               setPhotoFields((current) => photoFieldsAfterEdit(current, patch))
+              setPhotoNotes((current) => {
+                const next = { ...current }
+                for (const field of Object.keys(patch) as Array<keyof typeof next>) delete next[field]
+                return next
+              })
             }}
             onSample={() => {
               setForm(sampleForm())
               setPhotoFields([])
+              setPhotoNotes({})
               setFormEpoch((epoch) => epoch + 1)
             }}
           />

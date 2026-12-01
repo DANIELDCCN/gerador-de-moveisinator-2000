@@ -4,8 +4,11 @@ import { CARPENTRY } from "../config/carpentry"
 import { referenceCatalog } from "../config/carpentry"
 import { parseForm, sampleForm } from "../form/parse"
 import { generateProject } from "./project"
-import { findPackingProblems } from "./packing"
+import { findPackingProblems, packParts } from "./packing"
 import { SAMPLE_INPUT } from "./sample"
+import { NO_BANDS } from "./edges"
+import { splitOversizedParts } from "./joints"
+import type { CutPart } from "./types"
 
 function projectOf(input = SAMPLE_INPUT, config = CARPENTRY) {
   const result = generateProject(input, config)
@@ -192,3 +195,186 @@ describe("formulário e referências", () => {
   })
 
 })
+
+describe("cômoda com pés, moldura e tampo com sobra", () => {
+  const project = projectOf({
+    ...SAMPLE_INPUT,
+    projectName: "Cômoda da foto",
+    heightMm: 800,
+    widthMm: 1400,
+    depthMm: 480,
+    drawerCount: 3,
+    columnCount: 2,
+    plinthEnabled: false,
+    feetEnabled: true,
+    feetHeightMm: 120,
+    topOverhangMm: 20,
+    frame: "base",
+    frameHeightMm: 40,
+  })
+
+  it("levanta o corpo, corta quatro pés retos e não faz roda-pé", () => {
+    expect(project.derived.feetHeightMm).toBe(120)
+    expect(project.derived.plinthActive).toBe(false)
+    expect(project.derived.sideHeightMm).toBe(800 - 120 - 15)
+    expect(project.parts.filter((part) => part.role === "foot")).toHaveLength(4)
+    expect(project.parts.some((part) => part.role.startsWith("plinth"))).toBe(false)
+    const foot = project.parts.find((part) => part.id === "PE1")
+    expect(foot).toMatchObject({
+      aMm: 120,
+      bMm: CARPENTRY.defaultFeetSectionMm,
+      thicknessMm: CARPENTRY.defaultFeetSectionMm,
+    })
+    expect(foot?.note.toLowerCase()).toContain("reto")
+    expect(foot?.note.toLowerCase()).not.toContain("curva no corte")
+    expect(project.parts.find((part) => part.id === "L1")?.aMm).toBe(project.derived.sideHeightMm)
+  })
+
+  it("aumenta o tampo na largura e na profundidade e desenha a moldura da base", () => {
+    const top = project.parts.find((part) => part.id === "TP")
+    expect(top).toMatchObject({ aMm: 1400 + 40, bMm: 480 + 20 })
+    expect(top!.aMm).toBeGreaterThan(project.input.widthMm)
+    expect(top!.bMm).toBeGreaterThan(project.input.depthMm)
+    expect(project.derived.topSitsOnCarcass).toBe(true)
+    const frames = project.parts.filter((part) => part.role === "frame")
+    expect(frames.map((part) => part.id)).toEqual(["MBF", "MBL1", "MBL2"])
+    expect(frames.every((part) => part.bMm === 40)).toBe(true)
+    expect(frames[0]?.note.toLowerCase()).toContain("reta")
+  })
+
+  it("mantém seis gavetas, corrediças, fita e um corte sem sobreposição", () => {
+    expect(project.derived.totalDrawerCount).toBe(6)
+    expect(project.derived.columnInnerWidthMm).toBe(677.5)
+    expect(project.parts.filter((part) => part.role === "drawer-front")).toHaveLength(6)
+    expect(project.bom.find((line) => line.id === "slides")?.quantity).toBe(6)
+    const raw = project.parts.reduce((sum, part) => sum + part.edgeBandMm, 0)
+    expect(project.edgeBand.rawMm).toBeCloseTo(raw, 5)
+    expect(findPackingProblems(project.sheets)).toEqual([])
+    const cut = project.parts.filter((part) => part.cutFromSheet)
+    expect(project.sheets.reduce((sum, sheet) => sum + sheet.placements.length, 0)).toBe(cut.length)
+    expect(project.steps.some((step) => step.id === "feet")).toBe(true)
+    expect(project.steps.some((step) => step.id === "frame")).toBe(true)
+  })
+})
+
+describe("emenda quando a peça passa da chapa", () => {
+  it("divide 3200 × 1800 na chapa 2750 × 1850 e ocupa duas chapas", () => {
+    const panel = oversized("PX", 3200, 1800)
+    const split = splitOversizedParts([panel], {
+      sheetLengthMm: CARPENTRY.defaultSheetLengthMm,
+      sheetWidthMm: CARPENTRY.defaultSheetWidthMm,
+      marginMm: CARPENTRY.defaultSheetMarginMm,
+      minPartMm: CARPENTRY.minPartMm,
+    })
+    expect(split.errors).toEqual([])
+    expect(split.parts).toHaveLength(2)
+    expect(split.parts[0]?.aMm + split.parts[1]!.aMm).toBeCloseTo(3200, 3)
+    expect(split.parts.every((part) => part.note.toLowerCase().includes("emenda"))).toBe(true)
+    expect(split.parts[0]?.joint?.short).toMatch(/1\.600/)
+    expect(split.parts[0]?.joint?.place).toMatch(/3\.200/)
+    expect(split.parts[0]?.joint?.place.toLowerCase()).toMatch(/meio/)
+    const packed = packParts(
+      split.parts.map((part) => ({
+        id: part.id,
+        name: part.name,
+        aMm: part.aMm,
+        bMm: part.bMm,
+        thicknessMm: part.thicknessMm,
+        material: part.material,
+        jointLabel: part.joint?.short ?? null,
+      })),
+      {
+        sheetLengthMm: CARPENTRY.defaultSheetLengthMm,
+        sheetWidthMm: CARPENTRY.defaultSheetWidthMm,
+        kerfMm: CARPENTRY.defaultKerfMm,
+        marginMm: CARPENTRY.defaultSheetMarginMm,
+      },
+    )
+    expect(packed.unplaced).toEqual([])
+    expect(packed.sheets).toHaveLength(2)
+    expect(packed.sheets.every((sheet) => sheet.placements.length === 1)).toBe(true)
+    expect(findPackingProblems(packed.sheets)).toEqual([])
+  })
+
+  it("no projeto, a lateral maior que a chapa vira dois trechos em chapas diferentes", () => {
+    const project = projectOf({
+      ...SAMPLE_INPUT,
+      projectName: "Lateral emendada",
+      heightMm: 2000,
+      plinthEnabled: false,
+      sheetLengthMm: 1200,
+      sheetWidthMm: 800,
+    })
+    const halves = project.parts.filter((part) => part.id.startsWith("L1-"))
+    expect(halves).toHaveLength(2)
+    expect(halves[0]?.joint?.sourceId).toBe("L1")
+    expect(halves[0]?.note).toMatch(/1\.000/)
+    expect(halves.map((part) => part.note).join(" ").toLowerCase()).toContain("emenda")
+    expect(halves[0]!.aMm + halves[1]!.aMm).toBeCloseTo(2000, 3)
+    const sheetsOf = (id: string) => project.sheets.find((sheet) => sheet.placements.some((part) => part.id === id))?.number
+    expect(sheetsOf(halves[0]!.id)).not.toBe(sheetsOf(halves[1]!.id))
+    expect(project.sheets.length).toBeGreaterThanOrEqual(2)
+    expect(findPackingProblems(project.sheets)).toEqual([])
+    expect(project.steps.some((step) => step.id === "joints")).toBe(true)
+    const label = project.sheets.flatMap((sheet) => sheet.placements).find((part) => part.id === halves[0]!.id)
+    expect(label?.jointLabel?.toLowerCase()).toContain("emenda")
+  })
+})
+
+describe("material por parte", () => {
+  const project = projectOf({
+    ...SAMPLE_INPUT,
+    projectName: "Materiais mistos",
+    plinthEnabled: false,
+    feetEnabled: true,
+    feetHeightMm: 120,
+    materials: {
+      carcass: "madeira-macica",
+      back: "compensado",
+      fronts: "mdf",
+      drawerBox: "mdf",
+      feet: "metal",
+    },
+  })
+
+  it("separa o plano por material e tira o metal da chapa", () => {
+    expect(project.parts.find((part) => part.id === "L1")?.material).toBe("Madeira maciça 15 mm")
+    expect(project.parts.find((part) => part.id === "L1")?.edgeBandMm).toBe(0)
+    expect(project.parts.find((part) => part.id === "TR")?.material).toBe("Compensado 3 mm")
+    expect(project.parts.find((part) => part.id === "F1")?.material).toBe("MDF 15 mm")
+    expect(project.parts.find((part) => part.id === "G1FU")?.material).toBe("Compensado 3 mm")
+    const feet = project.parts.filter((part) => part.role === "foot")
+    expect(feet).toHaveLength(4)
+    expect(feet.every((part) => part.cutFromSheet === false && part.material === "Metal")).toBe(true)
+    const materials = new Set(project.sheets.map((sheet) => sheet.material))
+    expect(materials.has("Madeira maciça 15 mm")).toBe(true)
+    expect(materials.has("Compensado 3 mm")).toBe(true)
+    expect(materials.has("MDF 15 mm")).toBe(true)
+    expect([...materials].some((material) => material.toLowerCase().includes("metal"))).toBe(false)
+    expect(project.sheets.some((sheet) => sheet.placements.some((part) => part.id.startsWith("PE")))).toBe(false)
+    expect(project.bom.some((line) => line.item.includes("Metal") && line.detail.includes("compra pronta"))).toBe(true)
+    expect(project.bom.some((line) => line.item.includes("Madeira maciça"))).toBe(true)
+    expect(project.bom.some((line) => line.item.includes("Compensado"))).toBe(true)
+    expect(findPackingProblems(project.sheets)).toEqual([])
+    const cut = project.parts.filter((part) => part.cutFromSheet)
+    expect(project.sheets.reduce((sum, sheet) => sum + sheet.placements.length, 0)).toBe(cut.length)
+  })
+})
+
+function oversized(id: string, aMm: number, bMm: number): CutPart {
+  return {
+    id,
+    name: "Painel",
+    role: "back",
+    aMm,
+    bMm,
+    axisNote: "comprimento × largura",
+    thicknessMm: 15,
+    material: "MDF 15 mm",
+    edgeBandMm: 0,
+    note: "Peça de teste.",
+    bands: NO_BANDS,
+    cutFromSheet: true,
+    joint: null,
+  }
+}

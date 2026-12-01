@@ -1,6 +1,7 @@
 import { CARPENTRY } from "../config/carpentry"
+import { isMaterialId, type MaterialId, type PartMaterials } from "../domain/materials"
 import { SAMPLE_INPUT } from "../domain/sample"
-import type { FieldError, GaveteiroInput } from "../domain/types"
+import type { FieldError, FrameKind, GaveteiroInput } from "../domain/types"
 
 export interface FormState {
   projectName: string
@@ -21,6 +22,16 @@ export interface FormState {
   slideClearancePerSideMm: string
   drawerGapMm: string
   sheetMarginMm: string
+  feetEnabled: boolean
+  feetHeightMm: string
+  topOverhangMm: string
+  frame: string
+  frameHeightMm: string
+  materialCarcass: string
+  materialBack: string
+  materialFronts: string
+  materialDrawerBox: string
+  materialFeet: string
 }
 
 export function sampleForm(): FormState {
@@ -43,6 +54,16 @@ export function sampleForm(): FormState {
     slideClearancePerSideMm: String(SAMPLE_INPUT.slideClearancePerSideMm),
     drawerGapMm: String(SAMPLE_INPUT.drawerGapMm),
     sheetMarginMm: String(SAMPLE_INPUT.sheetMarginMm),
+    feetEnabled: SAMPLE_INPUT.feetEnabled,
+    feetHeightMm: String(SAMPLE_INPUT.feetHeightMm),
+    topOverhangMm: String(SAMPLE_INPUT.topOverhangMm),
+    frame: SAMPLE_INPUT.frame,
+    frameHeightMm: String(SAMPLE_INPUT.frameHeightMm),
+    materialCarcass: SAMPLE_INPUT.materials.carcass,
+    materialBack: SAMPLE_INPUT.materials.back,
+    materialFronts: SAMPLE_INPUT.materials.fronts,
+    materialDrawerBox: SAMPLE_INPUT.materials.drawerBox,
+    materialFeet: SAMPLE_INPUT.materials.feet,
   }
 }
 
@@ -92,6 +113,20 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
   )
   const drawerGapMm = parseNumber(form.drawerGapMm, "drawerGapMm", "a folga entre frentes", errors)
   const sheetMarginMm = parseNumber(form.sheetMarginMm, "sheetMarginMm", "a margem da chapa", errors)
+  const feetHeightMm = form.feetEnabled
+    ? parseNumber(form.feetHeightMm, "feetHeightMm", "a altura dos pés", errors)
+    : CARPENTRY.defaultFeetHeightMm
+  const topOverhangMm = parseNumber(form.topOverhangMm, "topOverhangMm", "a sobra do tampo", errors)
+  const frame = parseFrame(form.frame, errors)
+  const frameHeightMm =
+    frame && frame !== "nenhuma"
+      ? parseNumber(form.frameHeightMm, "frameHeightMm", "a altura da moldura", errors)
+      : Number(form.frameHeightMm.replace(",", ".")) || CARPENTRY.defaultFrameHeightMm
+  const materialCarcass = parseMaterial(form.materialCarcass, "materialCarcass", "o material do corpo", errors)
+  const materialBack = parseMaterial(form.materialBack, "materialBack", "o material do fundo", errors)
+  const materialFronts = parseMaterial(form.materialFronts, "materialFronts", "o material das frentes", errors)
+  const materialDrawerBox = parseMaterial(form.materialDrawerBox, "materialDrawerBox", "o material das caixas", errors)
+  const materialFeet = parseMaterial(form.materialFeet, "materialFeet", "o material dos pés", errors)
 
   let slideLengthMm: number | null = null
   if (form.slideLengthMm !== "auto") {
@@ -113,9 +148,26 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
     slideClearancePerSideMm == null ||
     drawerGapMm == null ||
     sheetMarginMm == null ||
+    feetHeightMm == null ||
+    topOverhangMm == null ||
+    frame == null ||
+    frameHeightMm == null ||
+    materialCarcass == null ||
+    materialBack == null ||
+    materialFronts == null ||
+    materialDrawerBox == null ||
+    materialFeet == null ||
     (form.slideLengthMm !== "auto" && slideLengthMm == null)
   ) {
     return { input: null, errors }
+  }
+
+  const materials: PartMaterials = {
+    carcass: materialCarcass,
+    back: materialBack,
+    fronts: materialFronts,
+    drawerBox: materialDrawerBox,
+    feet: materialFeet,
   }
 
   return {
@@ -138,7 +190,27 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
       slideClearancePerSideMm,
       drawerGapMm,
       sheetMarginMm,
+      feetEnabled: form.feetEnabled,
+      feetHeightMm,
+      topOverhangMm,
+      frame,
+      frameHeightMm,
+      materials,
     },
     errors,
   }
+}
+
+const FRAMES: readonly FrameKind[] = ["nenhuma", "base", "tampo", "ambas"]
+
+function parseFrame(raw: string, errors: FieldError[]): FrameKind | null {
+  if (FRAMES.includes(raw as FrameKind)) return raw as FrameKind
+  errors.push({ field: "frame", message: "Escolha a moldura: nenhuma, base, tampo ou ambas." })
+  return null
+}
+
+function parseMaterial(raw: string, field: string, label: string, errors: FieldError[]): MaterialId | null {
+  if (isMaterialId(raw)) return raw
+  errors.push({ field, message: `Escolha ${label} na lista.` })
+  return null
 }

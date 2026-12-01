@@ -5,6 +5,7 @@ import { FrontGridView } from "./FrontGrid"
 import { readGeminiKey, writeGeminiKey } from "../vision/keyStorage"
 import { buildFrontGrid, CELL_OPTIONS, DEFAULT_CELL_CM, type CellCm } from "../vision/grid"
 import {
+  dimensionPhotoNotes,
   knownFromForm,
   mergePhotoReading,
   photoUndoSnapshot,
@@ -21,7 +22,7 @@ interface Props {
   form: FormState
   photoFields: readonly PhotoField[]
   resetSignal: number
-  onApply: (patch: Partial<FormState>) => void
+  onApply: (patch: Partial<FormState>, notes: Partial<Record<"heightMm" | "widthMm" | "depthMm", string>>) => void
   onUndo: (patch: Partial<FormState>, photoFields: readonly PhotoField[]) => void
 }
 
@@ -88,7 +89,7 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
       setReport(merged)
       if (Object.keys(merged.patch).length > 0) {
         const snapshot = photoUndoSnapshot(form, merged.patch, photoFields)
-        onApply(merged.patch)
+        onApply(merged.patch, dimensionPhotoNotes(merged.lines))
         setUndo(snapshot)
       }
     } catch (error) {
@@ -115,11 +116,13 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
         <h2 id="foto-titulo">Foto do móvel</h2>
         <p>
           Uma leitura bem-sucedida entra nos campos que consegue inferir e substitui o exemplo ou o que você tinha
-          digitado. Altura, largura e profundidade podem vir em centímetros estimados. O formulário grava milímetros
+          digitado.           Altura, largura e profundidade podem vir em centímetros estimados. O formulário grava milímetros
           (1 cm = 10 mm) e marca o campo como da foto. É estimativa, não medida de trena. Se já houver uma medida
-          válida, ela é a âncora e o resto acompanha a proporção. Sem medida válida, a escala vem de um objeto
-          conhecido na foto ou de um tamanho típico. O que você alterar depois fica, até analisar outra foto. Desfazer
-          devolve o formulário anterior.
+          válida, ela é a âncora e o resto acompanha a proporção. Sem medida válida, entra a estimativa do Gemini em
+          centímetros; se esse eixo não veio, entra um objeto conhecido; se também não houver, entra um tamanho
+          típico. A lista diz a origem de cada número. Pés, sobra do tampo e moldura também entram quando a foto
+          mostra. O roda-pé não liga só porque a foto não tem pés. O que você alterar depois fica, até analisar outra
+          foto. Desfazer devolve o formulário anterior.
         </p>
         <fieldset>
           <legend>Tamanho da célula da grade</legend>
@@ -285,7 +288,8 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
 }
 
 function describeChange(change: PhotoChange): string {
-  const unit = change.field === "drawerCount" || change.field === "columnCount" ? "" : " mm"
+  const unitless = new Set(["drawerCount", "columnCount", "feetEnabled", "plinthEnabled", "frame"])
+  const unit = unitless.has(change.field) ? "" : " mm"
   const before = change.previous ? `${change.previous}${unit}` : "vazio"
   return `${change.label}: ${before} passou a ${change.next}${unit}.`
 }
