@@ -24,6 +24,9 @@ const chest: GeminiFurnitureReading = {
   proportions: { height: 2, width: 1, depth: 0.5 },
   confidence: 0.8,
   notes: "Quatro gavetas empilhadas.",
+  raisedFeet: null,
+  topOverhang: null,
+  frame: null,
 }
 
 /** Resposta simulada da cômoda da foto em src/vision/fixtures/comoda-2x3.jpg: 2 colunas de 3 gavetas. */
@@ -60,12 +63,22 @@ function known(partial: {
     depthMm,
     drawerCount,
     columnCount,
+    feetEnabled: false,
+    feetHeightMm: 120,
+    topOverhangMm: 0,
+    frame: "nenhuma",
+    frameHeightMm: 40,
+    plinthEnabled: true,
     raw: {
       height: partial.raw?.height ?? (heightMm == null ? "" : String(heightMm)),
       width: partial.raw?.width ?? (widthMm == null ? "" : String(widthMm)),
       depth: partial.raw?.depth ?? (depthMm == null ? "" : String(depthMm)),
       drawers: partial.raw?.drawers ?? (drawerCount == null ? "" : String(drawerCount)),
       columns: partial.raw?.columns ?? (columnCount == null ? "" : String(columnCount)),
+      feetHeight: "120",
+      overhang: "0",
+      frame: "nenhuma",
+      frameHeight: "40",
     },
     occupied: { height: false, width: false, depth: false, drawers: false, columns: false, ...partial.occupied },
   }
@@ -320,6 +333,8 @@ describe("resposta simulada do Gemini", () => {
     expect(header).toBe("chave-de-teste")
     expect(body).not.toContain("chave-de-teste")
     expect(body).toContain("columnCount")
+    expect(body).toContain("raisedFeet")
+    expect(body).toContain("topOverhang")
     expect(body).toContain("quantidade de gavetas em cada coluna")
     expect(readingSource).not.toMatch(/AIza[0-9A-Za-z_-]{10,}/)
     expect(geminiSource).not.toMatch(/AIza[0-9A-Za-z_-]{10,}/)
@@ -426,6 +441,90 @@ describe("cômoda de 2 colunas por 3 gavetas", () => {
     )
     expect(wide.patch.columnCount).toBeUndefined()
     expect(wide.lines.find((line) => line.id === "columns")?.text).toContain("não entra no formulário")
+  })
+
+  it("lê pés, moldura e sobra da resposta simulada e não inventa quando a foto não indica", () => {
+    const reading = parseGeminiReading({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  ...DRESSER_RESPONSE,
+                  raisedFeet: 2,
+                  topOverhang: 2,
+                  frame: 2,
+                  notes: "Cômoda com pés, sobra no tampo e moldura na base.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    })
+    expect(reading).toMatchObject({ raisedFeet: "sim", topOverhang: "sim", frame: "base", drawerCount: 3, columnCount: 2 })
+
+    const merged = mergePhotoReading(
+      known({
+        heightMm: 800,
+        widthMm: 1400,
+        depthMm: 480,
+        drawerCount: 4,
+        columnCount: 1,
+        occupied: { height: true, width: true, depth: true, drawers: true, columns: true },
+      }),
+      reading,
+    )
+    expect(merged.patch).toMatchObject({
+      drawerCount: "3",
+      columnCount: "2",
+      feetEnabled: true,
+      plinthEnabled: false,
+      topOverhangMm: "20",
+      frame: "base",
+    })
+    expect(merged.lines.every((line) => line.text.toLowerCase().includes("estimativa"))).toBe(true)
+    expect(merged.changes.find((change) => change.field === "feetEnabled")?.changed).toBe(true)
+
+    const form = { ...sampleForm(), ...merged.patch }
+    const parsed = parseForm(form)
+    expect(parsed.errors).toEqual([])
+    const result = generateProject(parsed.input!)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const project = result.project
+    expect(project.input.columnCount).toBe(2)
+    expect(project.input.drawerCount).toBe(3)
+    expect(project.derived.totalDrawerCount).toBe(6)
+    expect(project.derived.feetHeightMm).toBe(120)
+    expect(project.derived.plinthActive).toBe(false)
+    expect(project.parts.filter((part) => part.role === "foot")).toHaveLength(4)
+    expect(project.parts.filter((part) => part.role === "frame").map((part) => part.id)).toEqual(["MBF", "MBL1", "MBL2"])
+    const top = project.parts.find((part) => part.id === "TP")
+    expect(top).toMatchObject({ aMm: 1440, bMm: 500 })
+    expect(top!.aMm).toBeGreaterThan(project.input.widthMm)
+    expect(top!.bMm).toBeGreaterThan(project.input.depthMm)
+    expect(project.bom.find((line) => line.id === "slides")?.quantity).toBe(6)
+    expect(findPackingProblems(project.sheets)).toEqual([])
+
+    const silent = parseGeminiReading({
+      candidates: [
+        {
+          content: {
+            parts: [{ text: JSON.stringify({ ...DRESSER_RESPONSE, raisedFeet: 0, topOverhang: 0, frame: 0 }) }],
+          },
+        },
+      ],
+    })
+    expect(silent.raisedFeet).toBeNull()
+    expect(silent.topOverhang).toBeNull()
+    expect(silent.frame).toBeNull()
+    const kept = mergePhotoReading(known(), silent)
+    expect(kept.patch.feetEnabled).toBeUndefined()
+    expect(kept.patch.topOverhangMm).toBeUndefined()
+    expect(kept.patch.frame).toBeUndefined()
+    expect(kept.lines.find((line) => line.id === "feet")?.applied).toBe(false)
   })
 })
 

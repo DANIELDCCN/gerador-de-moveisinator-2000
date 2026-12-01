@@ -17,6 +17,12 @@ export interface GeminiFurnitureReading {
   /** 0 a 1. */
   confidence: number | null
   notes: string
+  /** null quando a foto não mostra. */
+  raisedFeet: "sim" | "nao" | null
+  /** null quando a foto não mostra se o tampo sobra. */
+  topOverhang: "sim" | "nao" | null
+  /** null quando a foto não mostra moldura. */
+  frame: "nenhuma" | "base" | "tampo" | "ambas" | null
 }
 
 export interface VisionRequest {

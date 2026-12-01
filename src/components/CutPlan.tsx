@@ -102,20 +102,22 @@ export function CutPlan({ sheets }: { sheets: CutSheet[] }) {
                   <th>X</th>
                   <th>Y</th>
                   <th>Corte na chapa</th>
-                  <th>Girou</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sheet.placements.map((part) => (
-                  <tr key={part.id}>
-                    <td data-label="Código">{part.id}</td>
-                    <td data-label="Peça">{part.name}</td>
+                <th>Girou</th>
+                <th>Emenda</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sheet.placements.map((part) => (
+                <tr key={part.id}>
+                  <td data-label="Código">{part.id}</td>
+                  <td data-label="Peça">{part.name}</td>
                     <td data-label="X">{formatNumber(part.x)}</td>
                     <td data-label="Y">{formatNumber(part.y)}</td>
                     <td data-label="Corte na chapa">{formatCut(part.aMm, part.bMm, part.thicknessMm)}</td>
-                    <td data-label="Girou">{part.rotated ? "Sim" : "Não"}</td>
-                  </tr>
-                ))}
+                  <td data-label="Girou">{part.rotated ? "Sim, girada" : "Não"}</td>
+                  <td data-label="Emenda">{part.jointLabel ?? "Sem emenda"}</td>
+                </tr>
+              ))}
               </tbody>
             </table>
           </div>

@@ -1,5 +1,5 @@
 import type { CarpentryConfig } from "../config/carpentry"
-import { formatMetersFromMm, formatNumber } from "./format"
+import { formatCut, formatMetersFromMm, formatNumber } from "./format"
 import { screwsAlong } from "./gaveteiro"
 import type { BomLine, CutPart, CutSheet, DerivedDimensions, EdgeBandSummary, GaveteiroInput } from "./types"
 
@@ -39,10 +39,13 @@ function carcassScrewDetail(input: GaveteiroInput, config: CarpentryConfig): str
 function glueMeters(input: GaveteiroInput, derived: DerivedDimensions): number {
   let mm = 4 * derived.sideDepthMm
   if (input.columnCount === 2) mm += 2 * derived.sideDepthMm
-  if (input.plinthEnabled) {
+  if (derived.plinthActive) {
     mm += 4 * derived.plinthHeightMm
     mm += 2 * derived.innerWidthMm
   }
+  if (derived.feetHeightMm > 0) mm += 4 * derived.feetSectionMm
+  if (derived.hasBaseFrame) mm += input.widthMm + 2 * input.depthMm
+  if (derived.hasTopFrame) mm += input.widthMm + 2 * input.depthMm
   mm += derived.totalDrawerCount * 4 * derived.boxHeightMm
   mm += derived.totalDrawerCount * 2 * (derived.boxInnerWidthMm + derived.boxInnerDepthMm)
   return mm / 1000
@@ -58,31 +61,60 @@ export function buildBom(
   const edgeBand = summarizeEdgeBand(parts, input.thicknessMm, config)
   const lines: BomLine[] = []
 
-  const thicknesses = [...new Set(sheets.map((sheet) => sheet.thicknessMm))].sort((a, b) => b - a)
-  for (const thickness of thicknesses) {
-    const ofThickness = sheets.filter((sheet) => sheet.thicknessMm === thickness)
+  const materials = [...new Set(sheets.map((sheet) => sheet.material))]
+  for (const material of materials) {
+    const ofMaterial = sheets.filter((sheet) => sheet.material === material)
     lines.push({
-      id: `sheet-${thickness}`,
-      item: `Chapa de MDF ${formatNumber(thickness)} mm`,
-      quantity: ofThickness.length,
-      unit: ofThickness.length === 1 ? "chapa" : "chapas",
-      quantityLabel: String(ofThickness.length),
-      detail: `${formatNumber(input.sheetLengthMm)} × ${formatNumber(input.sheetWidthMm)} mm. Sem chapa reserva.`,
+      id: `sheet-${material}`,
+      item: `Chapa de ${material}`,
+      quantity: ofMaterial.length,
+      unit: ofMaterial.length === 1 ? "chapa" : "chapas",
+      quantityLabel: String(ofMaterial.length),
+      detail: `${formatNumber(input.sheetLengthMm)} × ${formatNumber(input.sheetWidthMm)} mm. Plano de corte só deste material. Sem chapa reserva.`,
       includedWith: null,
     })
   }
 
-  if (edgeBand.rawMm > 0) {
+  const purchased = new Map<string, CutPart[]>()
+  for (const part of parts) {
+    if (part.cutFromSheet) continue
+    const key = `${part.name}|${part.material}|${part.aMm}|${part.bMm}|${part.thicknessMm}`
+    const list = purchased.get(key)
+    if (list) list.push(part)
+    else purchased.set(key, [part])
+  }
+  for (const group of purchased.values()) {
+    const part = group[0]!
     lines.push({
-      id: "edge-band",
-      item: `Fita de borda ${formatNumber(edgeBand.widthMm)} mm`,
-      quantity: edgeBand.purchaseMeters,
+      id: `pronto-${part.id}`,
+      item: `${part.name} de ${part.material}`,
+      quantity: group.length,
+      unit: "un",
+      quantityLabel: String(group.length),
+      detail: `${formatCut(part.aMm, part.bMm, part.thicknessMm)}. ${part.note} Não entra no plano de corte: compra pronta.`,
+      includedWith: null,
+    })
+  }
+
+  const bandByWidth = new Map<number, number>()
+  for (const part of parts) {
+    if (part.edgeBandMm <= 0) continue
+    const width = edgeBandWidthMm(part.thicknessMm, config)
+    bandByWidth.set(width, (bandByWidth.get(width) ?? 0) + part.edgeBandMm)
+  }
+  for (const [width, rawMm] of bandByWidth) {
+    const withWasteMm = rawMm * config.edgeBandingWasteFactor
+    const purchaseMeters = Math.ceil((withWasteMm / 1000) * 2) / 2
+    lines.push({
+      id: `edge-band-${width}`,
+      item: `Fita de borda ${formatNumber(width)} mm`,
+      quantity: purchaseMeters,
       unit: "m",
-      quantityLabel: edgeBand.purchaseMeters.toLocaleString("pt-BR", {
+      quantityLabel: purchaseMeters.toLocaleString("pt-BR", {
         minimumFractionDigits: 1,
         maximumFractionDigits: 1,
       }),
-      detail: `Medido ${formatMetersFromMm(edgeBand.rawMm)}, com perda de ${formatNumber((config.edgeBandingWasteFactor - 1) * 100)}% fica ${formatMetersFromMm(edgeBand.withWasteMm)}. Compra arredondada para ${edgeBand.purchaseMeters.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m.`,
+      detail: `Medido ${formatMetersFromMm(rawMm)}, com perda de ${formatNumber((config.edgeBandingWasteFactor - 1) * 100)}% fica ${formatMetersFromMm(withWasteMm)}. Compra arredondada para ${purchaseMeters.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m.`,
       includedWith: null,
     })
   }
@@ -92,15 +124,28 @@ export function buildBom(
     config.cornerFastener === "parafuso"
       ? cornerJoints * screwsAlong(derived.sideDepthMm, config.screwSpacingMm, config.minScrewsPerJoint)
       : 0
-  const plinthScrews = input.plinthEnabled
+  const plinthScrews = derived.plinthActive
     ? 4 * config.plinthScrewsPerCorner +
       2 * screwsAlong(derived.innerWidthMm, config.screwSpacingMm, config.minScrewsPerJoint)
     : 0
+  const feetScrews = derived.feetHeightMm > 0 ? 4 * config.minScrewsPerJoint : 0
+  const frameRuns =
+    (derived.hasBaseFrame ? 1 : 0) + (derived.hasTopFrame ? 1 : 0)
+  const frameScrews =
+    frameRuns *
+    (screwsAlong(input.widthMm, config.screwSpacingMm, config.minScrewsPerJoint) +
+      2 * screwsAlong(input.depthMm, config.screwSpacingMm, config.minScrewsPerJoint))
+  let jointScrews = 0
+  for (const part of parts) {
+    for (const seam of part.joint?.ownedSeamMm ?? []) {
+      jointScrews += screwsAlong(seam, config.screwSpacingMm, config.minScrewsPerJoint)
+    }
+  }
   const dividerScrews =
     input.columnCount === 2
       ? 2 * screwsAlong(derived.sideDepthMm, config.screwSpacingMm, config.minScrewsPerJoint)
       : 0
-  const structuralScrews = carcassScrews + plinthScrews + dividerScrews
+  const structuralScrews = carcassScrews + plinthScrews + dividerScrews + feetScrews + frameScrews + jointScrews
   if (structuralScrews > 0) {
     lines.push({
       id: "carcass-screws",
