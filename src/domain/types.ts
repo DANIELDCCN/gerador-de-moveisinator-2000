@@ -20,6 +20,9 @@ export type PartRole =
 /** nenhuma, só a base, só o tampo, ou as duas. */
 export type FrameKind = "nenhuma" | "base" | "tampo" | "ambas"
 
+/** Uma faixa da frente, de cima para baixo. cheia = uma gaveta na largura toda. meia = duas metades iguais. */
+export type DrawerRowKind = "cheia" | "meia"
+
 /** Bordas que levam fita. a0/a1 ficam nas pontas da medida A; b0/b1, nas pontas da medida B. */
 export interface EdgeBands {
   a0: boolean
@@ -53,6 +56,11 @@ export interface GaveteiroInput {
   drawerCount: number
   /** 1 = uma pilha. 2 = duas colunas com uma divisória no centro. */
   columnCount: number
+  /**
+   * Faixas de cima para baixo. Vazio usa columnCount e drawerCount:
+   * 1 coluna vira só cheia, 2 colunas vira só meia.
+   */
+  drawerRows: DrawerRowKind[]
   plinthEnabled: boolean
   plinthHeightMm: number
   /** null escolhe a maior corrediça comercial que cabe. */
@@ -120,7 +128,43 @@ export interface DerivedDimensions {
   frameHeightMm: number
   /** Índice 0 é a gaveta de cima. Altura do centro da caixa, a partir do piso. */
   slideCenterFromFloorMm: number[]
+  /** De cima para baixo. Vazio não ocorre depois do cálculo. */
+  drawerRows: DrawerRowKind[]
+  /** Há faixa larga e faixa de duas metades no mesmo móvel. */
+  mixedRows: boolean
+  fullFrontWidthMm: number
+  halfFrontWidthMm: number
+  halfColumnInnerWidthMm: number
+  halfBoxOuterWidthMm: number
+  halfBoxInnerWidthMm: number
+  /** Cada gaveta, de cima para baixo, esquerda antes da direita. */
+  facade: DrawerFace[]
+  /** Divisória só onde há metades. Na cômoda de duas colunas iguais, uma peça na altura do vão. */
+  dividerSpans: DividerSpan[]
   calculations: string[]
+}
+
+export interface DrawerFace {
+  /** 1-based na lista de corte. */
+  number: number
+  /** 1 é a faixa de cima. */
+  rowFromTop: number
+  /** 0 = esquerda ou largura toda. 1 = direita. */
+  column: 0 | 1
+  kind: DrawerRowKind
+  bottomMm: number
+  frontWidthMm: number
+  boxOuterWidthMm: number
+  boxInnerWidthMm: number
+  label: string
+  columnLabel: string
+}
+
+export interface DividerSpan {
+  id: string
+  heightMm: number
+  /** Base da peça, a partir do piso. */
+  bottomMm: number
 }
 
 export interface CutPart {

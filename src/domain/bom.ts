@@ -38,7 +38,7 @@ function carcassScrewDetail(input: GaveteiroInput, config: CarpentryConfig): str
 
 function glueMeters(input: GaveteiroInput, derived: DerivedDimensions): number {
   let mm = 4 * derived.sideDepthMm
-  if (input.columnCount === 2) mm += 2 * derived.sideDepthMm
+  mm += derived.dividerSpans.length * 2 * derived.sideDepthMm
   if (derived.plinthActive) {
     mm += 4 * derived.plinthHeightMm
     mm += 2 * derived.innerWidthMm
@@ -47,7 +47,9 @@ function glueMeters(input: GaveteiroInput, derived: DerivedDimensions): number {
   if (derived.hasBaseFrame) mm += input.widthMm + 2 * input.depthMm
   if (derived.hasTopFrame) mm += input.widthMm + 2 * input.depthMm
   mm += derived.totalDrawerCount * 4 * derived.boxHeightMm
-  mm += derived.totalDrawerCount * 2 * (derived.boxInnerWidthMm + derived.boxInnerDepthMm)
+  for (const face of derived.facade) {
+    mm += 2 * (face.boxInnerWidthMm + derived.boxInnerDepthMm)
+  }
   return mm / 1000
 }
 
@@ -142,9 +144,9 @@ export function buildBom(
     }
   }
   const dividerScrews =
-    input.columnCount === 2
-      ? 2 * screwsAlong(derived.sideDepthMm, config.screwSpacingMm, config.minScrewsPerJoint)
-      : 0
+    derived.dividerSpans.length *
+    2 *
+    screwsAlong(derived.sideDepthMm, config.screwSpacingMm, config.minScrewsPerJoint)
   const structuralScrews = carcassScrews + plinthScrews + dividerScrews + feetScrews + frameScrews + jointScrews
   if (structuralScrews > 0) {
     lines.push({
@@ -213,8 +215,9 @@ export function buildBom(
     quantity: derived.totalDrawerCount,
     unit: derived.totalDrawerCount === 1 ? "par" : "pares",
     quantityLabel: String(derived.totalDrawerCount),
-    detail:
-      input.columnCount === 2
+    detail: derived.mixedRows
+      ? "Um par por gaveta. Há faixa na largura toda e faixa com duas metades."
+      : input.columnCount === 2
         ? `Um par por gaveta. ${input.drawerCount} gavetas em cada uma das 2 colunas.`
         : "Um par por gaveta.",
     includedWith: null,
@@ -231,7 +234,10 @@ export function buildBom(
     includedWith: "par de corrediças",
   })
 
-  const handles = handlesForProject(derived.frontWidthMm, derived.totalDrawerCount, config)
+  const handles = derived.facade.reduce(
+    (sum, face) => sum + (face.frontWidthMm >= config.doubleHandleWidthMm ? 2 : 1),
+    0,
+  )
   const perDrawer = derived.totalDrawerCount > 0 ? handles / derived.totalDrawerCount : 0
   lines.push({
     id: "handles",

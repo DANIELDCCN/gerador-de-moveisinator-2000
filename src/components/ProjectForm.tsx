@@ -144,7 +144,7 @@ export function ProjectForm({ form, errors, slideHint, photoFields, photoNotes, 
           {fromPhoto("columnCount") ? <PhotoTag /> : null}
         </legend>
         <p id="colunas-dica" className="hint">
-          1 coluna é uma pilha só. 2 colunas ganham uma divisória reta no centro e o mesmo número de gavetas em cada lado.
+          1 coluna é uma pilha de gavetas na largura toda. 2 colunas são faixas de duas metades iguais, com divisória no centro. Para misturar, use as faixas abaixo.
         </p>
         <div className="choices">
           {([1, 2] as const).map((count) => {
@@ -157,7 +157,7 @@ export function ProjectForm({ form, errors, slideHint, photoFields, photoNotes, 
                   value={count}
                   checked={selected}
                   aria-describedby="colunas-dica"
-                  onChange={() => onChange({ columnCount: String(count) })}
+                  onChange={() => onChange({ columnCount: String(count), drawerRows: "" })}
                 />
                 <span>
                   <strong>{count === 1 ? "1 coluna" : "2 colunas"}</strong>
@@ -175,11 +175,55 @@ export function ProjectForm({ form, errors, slideHint, photoFields, photoNotes, 
         label="Gavetas por coluna"
         value={form.drawerCount}
         suffix="un"
-        hint="Frentes iguais, uma em cima da outra, em cada coluna. Com 1 coluna, este número é o total."
+        hint={
+          form.drawerRows.trim()
+            ? "Número de faixas, de cima para baixo. Cada faixa é largura toda ou duas metades."
+            : "Frentes iguais, uma em cima da outra, em cada coluna. Com 1 coluna, este número é o total."
+        }
         error={message("drawerCount")}
         fromPhoto={fromPhoto("drawerCount")}
-        onChange={(drawerCount) => onChange({ drawerCount })}
+        onChange={(drawerCount) => onChange(resizeDrawerCount(form, drawerCount))}
       />
+
+      <fieldset id="drawerRows">
+        <legend>
+          Faixas da frente, de cima para baixo
+          {fromPhoto("drawerRows") ? <PhotoTag /> : null}
+        </legend>
+        <p id="faixas-dica" className="hint">
+          Cada faixa é uma gaveta na largura toda, ou duas metades iguais lado a lado. Largura toda e duas metades
+          dizem o que está escolhido. Metades ganham uma divisória só na altura daquela faixa.
+        </p>
+        {message("drawerRows") ? <FieldError message={message("drawerRows")!} /> : null}
+        <div className="row-editor">
+          {shownRows(form).map((kind, index) => (
+            <fieldset key={`${index}-${shownRows(form).length}`} className="row-band">
+              <legend>Faixa {index + 1}</legend>
+              <div className="choices">
+                {(["cheia", "meia"] as const).map((option) => {
+                  const selected = kind === option
+                  return (
+                    <label key={option} className={selected ? "choice is-on" : "choice"}>
+                      <input
+                        type="radio"
+                        name={`drawerRow-${index}`}
+                        value={option}
+                        checked={selected}
+                        aria-describedby="faixas-dica"
+                        onChange={() => onChange(setDrawerRow(form, index, option))}
+                      />
+                      <span>
+                        <strong>{option === "cheia" ? "Largura toda" : "Duas metades"}</strong>
+                        <span className="choice-state">{selected ? "Selecionado" : "Não selecionado"}</span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+      </fieldset>
 
       <div className={form.feetEnabled ? "choice is-on checkline" : "choice checkline"}>
         <label>
@@ -464,6 +508,42 @@ export function ProjectForm({ form, errors, slideHint, photoFields, photoNotes, 
       </details>
     </form>
   )
+}
+
+function shownRows(form: FormState): Array<"cheia" | "meia"> {
+  const written = form.drawerRows
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part === "cheia" || part === "meia")
+  if (written.length > 0) return written
+  const count = Math.max(1, Math.min(10, Number(form.drawerCount) || 1))
+  const kind = form.columnCount === "2" ? "meia" : "cheia"
+  return Array.from({ length: count }, () => kind)
+}
+
+function rowsPatch(rows: Array<"cheia" | "meia">): Partial<FormState> {
+  const allFull = rows.every((row) => row === "cheia")
+  const allHalf = rows.every((row) => row === "meia")
+  return {
+    drawerRows: allFull || allHalf ? "" : rows.join(","),
+    drawerCount: String(rows.length),
+    columnCount: allHalf ? "2" : "1",
+  }
+}
+
+function setDrawerRow(form: FormState, index: number, kind: "cheia" | "meia"): Partial<FormState> {
+  const rows = shownRows(form)
+  rows[index] = kind
+  return rowsPatch(rows)
+}
+
+function resizeDrawerCount(form: FormState, drawerCount: string): Partial<FormState> {
+  if (!form.drawerRows.trim()) return { drawerCount }
+  const count = Number(drawerCount)
+  if (!Number.isInteger(count) || count < 1) return { drawerCount, drawerRows: form.drawerRows }
+  const rows = shownRows(form)
+  while (rows.length < count) rows.push("cheia")
+  return rowsPatch(rows.slice(0, count))
 }
 
 function measureHint(base: string, fromPhoto: boolean, photoNote?: string): string {

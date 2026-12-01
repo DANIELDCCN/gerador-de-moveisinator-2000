@@ -69,12 +69,15 @@ export function buildSteps(
         : [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
   })
 
-  if (input.columnCount === 2) {
+  if (derived.dividerSpans.length > 0) {
+    const pieces = derived.dividerSpans.map((span) => span.id)
     steps.push({
       id: "divider",
-      title: "Colocar a divisória",
-      body: `Apoie a divisória no centro da base, entre as laterais, antes de fechar o tampo. Ela mede ${formatMm(derived.openingHeightMm)} de altura por ${formatMm(derived.sideDepthMm)} de profundidade e separa as duas colunas, com ${input.drawerCount} gavetas de cada lado. A peça é reta: sem entalhe e sem curva. O tampo desce sobre a borda de cima; aí se esquadreja e se parafusa.`,
-      pieces: ["DV", "TP", "BS"],
+      title: derived.mixedRows ? "Colocar a divisória das metades" : "Colocar a divisória",
+      body: derived.mixedRows
+        ? `A divisória fica só nas faixas de duas metades, no centro. ${derived.dividerSpans.map((span) => `${span.id} mede ${formatMm(span.heightMm)} de altura`).join(". ")}. Ela não atravessa a gaveta de largura toda. A peça é reta: sem entalhe e sem curva.`
+        : `Apoie a divisória no centro da base, entre as laterais, antes de fechar o tampo. Ela mede ${formatMm(derived.openingHeightMm)} de altura por ${formatMm(derived.sideDepthMm)} de profundidade e separa as duas colunas, com ${input.drawerCount} gavetas de cada lado. A peça é reta: sem entalhe e sem curva. O tampo desce sobre a borda de cima; aí se esquadreja e se parafusa.`,
+      pieces: [...pieces, "TP", "BS"],
       hardware: [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
     })
   }

@@ -63,7 +63,7 @@ export const PHOTO_FRONT_FIXTURES: readonly PhotoFrontFixture[] = [
   {
     id: "comoda-3-largas-2-meias",
     title: "Três gavetas largas e duas meias",
-    note: "Três faixas na largura toda e, embaixo, duas gavetas lado a lado. A base recuada fica como base. Isto não muda a largura das gavetas no formulário.",
+    note: "Três faixas na largura toda e, embaixo, duas metades iguais. A base recuada fica como base. O formulário recebe essas faixas.",
     regions: [
       region("B2:I3", "gaveta"),
       region("B4:I5", "gaveta"),

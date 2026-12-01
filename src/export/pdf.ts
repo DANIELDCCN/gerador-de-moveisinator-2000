@@ -308,30 +308,49 @@ function drawFacade(pen: Pen, project: FurnitureProject): void {
   }
   const gap = input.drawerGapMm * scale
   const frontH = derived.frontHeightMm * scale
-  const frontW = derived.frontWidthMm * scale
-  const columnInner = derived.columnInnerWidthMm * scale
   const thickness = input.thicknessMm * scale
-  for (let column = 0; column < input.columnCount; column += 1) {
-    for (let row = 0; row < input.drawerCount; row += 1) {
-      const fromBottom = input.drawerCount - 1 - row
-      const bottom =
-        (derived.feetHeightMm + derived.plinthHeightMm + input.thicknessMm + input.drawerGapMm) * scale +
-        fromBottom * (derived.frontHeightMm + input.drawerGapMm) * scale
-      const left = bodyX + thickness + column * (columnInner + thickness) + gap
-      const top = y0 + drawH - bottom - frontH
-      pen.doc.rect(left, top, frontW, frontH)
-      pen.doc.setFont("helvetica", "bold")
-      pen.doc.setFontSize(SIZE.body)
-      const label = input.columnCount === 2 ? `${column + 1}.${row + 1}` : String(row + 1)
-      if (frontW > 10 && frontH > 6) pen.doc.text(label, left + frontW / 2, top + frontH / 2, { align: "center" })
-    }
+  for (const span of derived.dividerSpans) {
+    const left = bodyX + thickness + derived.halfColumnInnerWidthMm * scale
+    const height = span.heightMm * scale
+    const bottom = span.bottomMm * scale
+    const top = y0 + drawH - bottom - height
+    pen.doc.setLineDashPattern([1.2, 0.8], 0)
+    pen.doc.rect(left, top, thickness, height)
+    pen.doc.setLineDashPattern([], 0)
+    pen.doc.setFont("helvetica", "bold")
+    pen.doc.setFontSize(SIZE.label)
+    if (height > 8) pen.doc.text("divisória", left + thickness / 2, top + height / 2, { align: "center", angle: 90 })
+  }
+  for (const face of derived.facade) {
+    const fromBottom = derived.drawerRows.length - face.rowFromTop
+    const bottom =
+      (derived.feetHeightMm + derived.plinthHeightMm + input.thicknessMm + input.drawerGapMm) * scale +
+      fromBottom * (derived.frontHeightMm + input.drawerGapMm) * scale
+    const columnLeft =
+      face.kind === "meia" ? thickness + face.column * (derived.halfColumnInnerWidthMm * scale + thickness) : thickness
+    const frontW = face.frontWidthMm * scale
+    const left = bodyX + columnLeft + gap
+    const top = y0 + drawH - bottom - frontH
+    pen.doc.rect(left, top, frontW, frontH)
+    pen.doc.setFont("helvetica", "bold")
+    pen.doc.setFontSize(SIZE.body)
+    const label = derived.mixedRows
+      ? face.kind === "meia"
+        ? `${face.rowFromTop}${face.column === 0 ? "E" : "D"}`
+        : String(face.rowFromTop)
+      : input.columnCount === 2
+        ? `${face.column + 1}.${face.rowFromTop}`
+        : String(face.rowFromTop)
+    if (frontW > 8 && frontH > 6) pen.doc.text(label, left + frontW / 2, top + frontH / 2, { align: "center" })
   }
   pen.y = y0 + drawH + 6
   textBlock(
     pen,
-    input.columnCount === 2
-      ? "O primeiro número é a coluna, da esquerda para a direita. O segundo é a gaveta, de cima para baixo."
-      : "O número é a gaveta, de cima para baixo.",
+    derived.mixedRows
+      ? "Número sozinho é gaveta na largura toda, de cima para baixo. E é a metade esquerda. D é a metade direita. A divisória é o traço no centro, só na altura das metades."
+      : input.columnCount === 2
+        ? "O primeiro número é a coluna, da esquerda para a direita. O segundo é a gaveta, de cima para baixo."
+        : "O número é a gaveta, de cima para baixo.",
     SIZE.body,
     "normal",
   )
@@ -378,9 +397,11 @@ export function buildProjectPdf(project: FurnitureProject, now = new Date(), com
   const facts = [
     `Altura externa: ${formatMm(input.heightMm)}. Largura externa: ${formatMm(input.widthMm)}. Profundidade externa: ${formatMm(input.depthMm)}.`,
     `Corpo: ${formatMm(input.thicknessMm)}. Fundo: ${formatMm(input.backThicknessMm)}.`,
-    input.columnCount === 2
-      ? `Gavetas: ${derived.totalDrawerCount}, em 2 colunas, ${input.drawerCount} por coluna, com divisória.`
-      : `Gavetas: ${input.drawerCount}, em 1 coluna.`,
+    derived.mixedRows
+      ? `Gavetas: ${derived.totalDrawerCount}, em ${derived.drawerRows.length} faixas. ${derived.drawerRows.filter((row) => row === "cheia").length} na largura toda e ${derived.drawerRows.filter((row) => row === "meia").length} com duas metades. A divisória só cobre as metades.`
+      : input.columnCount === 2
+        ? `Gavetas: ${derived.totalDrawerCount}, em 2 colunas, ${input.drawerCount} por coluna, com divisória.`
+        : `Gavetas: ${input.drawerCount}, em 1 coluna.`,
     derived.feetHeightMm > 0
       ? `Pés: 4 retos, ${formatMm(derived.feetHeightMm)} de altura, seção ${formatMm(derived.feetSectionMm)}. Sem roda-pé.`
       : input.plinthEnabled

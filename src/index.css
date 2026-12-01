@@ -316,6 +316,12 @@ summary { cursor: pointer; font-size: 1.1rem; }
 
 .draw-box { stroke: #161616; stroke-width: 3; stroke-dasharray: 8 5; }
 
+.draw-face {
+  fill: #161616;
+  font-family: "Atkinson Hyperlegible", sans-serif;
+  font-weight: 700;
+}
+
 .draw-label, .draw-dim text {
   fill: #161616;
   font-family: "Atkinson Hyperlegible", sans-serif;
@@ -412,6 +418,10 @@ th { border-bottom: 3px solid #161616; }
 .swatch { width: 3rem; height: 3rem; flex: none; border: 2px solid #161616; background: #fff; }
 
 .photo-preview img { max-width: min(100%, 28rem); height: auto; border: 2px solid #161616; display: block; }
+
+.row-editor { display: grid; gap: 0.6rem; }
+.row-band { margin: 0; }
+.row-band legend { font-size: 1.05rem; }
 
 .front-grid-block { margin: 0.8rem 0 1rem; }
 

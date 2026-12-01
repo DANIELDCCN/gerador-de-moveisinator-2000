@@ -184,7 +184,7 @@ export function Viewer3D({ project }: { project: FurnitureProject }) {
         <Swatch pattern="vert" label="Roda-pé: listras verticais" />
         {project.derived.feetHeightMm > 0 ? <Swatch pattern="vert" label="Pés: grade, texto pé no desenho" /> : null}
         {project.derived.frameHeightMm > 0 ? <Swatch pattern="plain" label="Moldura: contorno tracejado no desenho, peça reta" /> : null}
-        {project.input.columnCount === 2 ? <Swatch pattern="cross" label="Divisória: linhas cruzadas" /> : null}
+        {project.derived.dividerSpans.length > 0 ? <Swatch pattern="cross" label="Divisória: linhas cruzadas" /> : null}
         <Swatch pattern="dots" label="Painel traseiro e fundos: pontos" />
         <Swatch pattern="diag" label="Frente da gaveta: diagonal" />
         <Swatch pattern="horiz" label="Caixa da gaveta: listras horizontais" />
@@ -332,65 +332,64 @@ function buildPieces(project: FurnitureProject, root: Group): Piece[] {
     )
   }
 
-  if (input.columnCount === 2) {
-    const dividerHeight = derived.openingHeightMm
+  for (const span of derived.dividerSpans) {
     add(
-      [thickness, dividerHeight, sideDepth],
-      [thickness + derived.columnInnerWidthMm + thickness / 2, feet + plinth + thickness + dividerHeight / 2, sideDepth / 2],
+      [thickness, span.heightMm, sideDepth],
+      [thickness + derived.halfColumnInnerWidthMm + thickness / 2, span.bottomMm + span.heightMm / 2, sideDepth / 2],
       [0, 30, 20],
       "cross",
     )
   }
 
-  for (let column = 0; column < input.columnCount; column += 1) {
-    const left = thickness + column * (derived.columnInnerWidthMm + thickness)
-    const xShift = input.columnCount === 1 ? 0 : column === 0 ? -80 : 80
-    derived.slideCenterFromFloorMm.forEach((center, index) => {
-      const boxBottom = center - derived.boxHeightMm / 2
-      const frontBottom = boxBottom - (derived.frontHeightMm - derived.boxHeightMm) / 2
-      const forward = -80 * (index + 1)
-      const x0 = left + input.slideClearancePerSideMm
-      add(
-        [derived.frontWidthMm, derived.frontHeightMm, thickness],
-        [left + input.drawerGapMm + derived.frontWidthMm / 2, frontBottom + derived.frontHeightMm / 2, thickness / 2],
-        [xShift, 0, forward - 50],
-        "diag",
-      )
-      add(
-        [thickness, derived.boxHeightMm, derived.boxDepthMm],
-        [x0 + thickness / 2, center, thickness + derived.boxDepthMm / 2],
-        [xShift, 0, forward],
-        "horiz",
-      )
-      add(
-        [thickness, derived.boxHeightMm, derived.boxDepthMm],
-        [x0 + derived.boxOuterWidthMm - thickness / 2, center, thickness + derived.boxDepthMm / 2],
-        [xShift, 0, forward],
-        "horiz",
-      )
-      add(
-        [derived.boxInnerWidthMm, derived.boxHeightMm, thickness],
-        [x0 + thickness + derived.boxInnerWidthMm / 2, center, thickness + thickness / 2],
-        [xShift, 0, forward],
-        "horiz",
-      )
-      add(
-        [derived.boxInnerWidthMm, derived.boxHeightMm, thickness],
-        [x0 + thickness + derived.boxInnerWidthMm / 2, center, thickness + derived.boxDepthMm - thickness / 2],
-        [xShift, 0, forward],
-        "horiz",
-      )
-      add(
-        [derived.boxInnerWidthMm, back, derived.boxInnerDepthMm],
-        [
-          x0 + thickness + derived.boxInnerWidthMm / 2,
-          boxBottom + back / 2,
-          thickness + thickness + derived.boxInnerDepthMm / 2,
-        ],
+  for (const face of derived.facade) {
+    const columnLeft =
+      face.kind === "meia" ? thickness + face.column * (derived.halfColumnInnerWidthMm + thickness) : thickness
+    const xShift = face.kind === "cheia" ? 0 : face.column === 0 ? -80 : 80
+    const center = derived.slideCenterFromFloorMm[face.rowFromTop - 1] ?? 0
+    const boxBottom = center - derived.boxHeightMm / 2
+    const frontBottom = boxBottom - (derived.frontHeightMm - derived.boxHeightMm) / 2
+    const forward = -80 * face.rowFromTop
+    const x0 = columnLeft + input.slideClearancePerSideMm
+    add(
+      [face.frontWidthMm, derived.frontHeightMm, thickness],
+      [columnLeft + input.drawerGapMm + face.frontWidthMm / 2, frontBottom + derived.frontHeightMm / 2, thickness / 2],
+      [xShift, 0, forward - 50],
+      "diag",
+    )
+    add(
+      [thickness, derived.boxHeightMm, derived.boxDepthMm],
+      [x0 + thickness / 2, center, thickness + derived.boxDepthMm / 2],
+      [xShift, 0, forward],
+      "horiz",
+    )
+    add(
+      [thickness, derived.boxHeightMm, derived.boxDepthMm],
+      [x0 + face.boxOuterWidthMm - thickness / 2, center, thickness + derived.boxDepthMm / 2],
+      [xShift, 0, forward],
+      "horiz",
+    )
+    add(
+      [face.boxInnerWidthMm, derived.boxHeightMm, thickness],
+      [x0 + thickness + face.boxInnerWidthMm / 2, center, thickness + thickness / 2],
+      [xShift, 0, forward],
+      "horiz",
+    )
+    add(
+      [face.boxInnerWidthMm, derived.boxHeightMm, thickness],
+      [x0 + thickness + face.boxInnerWidthMm / 2, center, thickness + derived.boxDepthMm - thickness / 2],
+      [xShift, 0, forward],
+      "horiz",
+    )
+    add(
+      [face.boxInnerWidthMm, back, derived.boxInnerDepthMm],
+      [
+        x0 + thickness + face.boxInnerWidthMm / 2,
+        boxBottom + back / 2,
+        thickness + thickness + derived.boxInnerDepthMm / 2,
+      ],
         [xShift, 0, forward],
         "dots",
       )
-    })
   }
 
   return pieces
