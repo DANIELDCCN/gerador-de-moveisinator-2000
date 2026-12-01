@@ -1,4 +1,5 @@
 import { CARPENTRY } from "../config/carpentry"
+import { knownObjectSize, typicalSizeForType, type TypicalFurnitureSize } from "../config/photoEstimates"
 import type { FormState } from "../form/parse"
 import { formatNumber } from "../domain/format"
 import type { FrameKind } from "../domain/types"
@@ -18,6 +19,13 @@ export const PHOTO_FIELDS = [
   "plinthEnabled",
 ] as const
 export type PhotoField = (typeof PHOTO_FIELDS)[number]
+
+export type PhotoScaleSource =
+  | "ancora-do-formulario"
+  | "estimativa-do-gemini"
+  | "objeto-conhecido"
+  | "tamanho-tipico"
+  | "mista"
 
 export interface KnownMeasurements {
   heightMm: number | null
@@ -74,7 +82,14 @@ export interface MergeResult {
   patch: Partial<Pick<FormState, PhotoField>>
   lines: EstimateLine[]
   changes: PhotoChange[]
+  /** true só quando nenhuma medida entrou no formulário. */
   needsAnchor: boolean
+  scaleSource: PhotoScaleSource | null
+}
+
+export interface PhotoUndoSnapshot {
+  previous: Partial<Pick<FormState, PhotoField>>
+  tags: readonly PhotoField[]
 }
 
 const DRAWER_MIN = 1
@@ -92,6 +107,19 @@ const FIELD_LABEL: Record<PhotoField, string> = {
   frame: "Moldura",
   frameHeightMm: "Altura da moldura",
   plinthEnabled: "Roda-pé",
+}
+
+type DimensionAxis = "height" | "width" | "depth"
+
+type DimensionOrigin =
+  | { source: "ancora-do-formulario" }
+  | { source: "estimativa-do-gemini" }
+  | { source: "objeto-conhecido"; detail: string }
+  | { source: "tamanho-tipico"; detail: string }
+
+interface AxisPlan {
+  origin: DimensionOrigin
+  mm: number | null
 }
 
 export function knownFromForm(form: Pick<FormState, PhotoField>): KnownMeasurements {
@@ -131,15 +159,17 @@ export function knownFromForm(form: Pick<FormState, PhotoField>): KnownMeasureme
 /**
  * A leitura bem-sucedida vira a estimativa principal.
  * Ela reescreve os campos que consegue inferir, inclusive exemplo e texto já digitado.
- * A escala em milímetros sai das medidas válidas que já estavam no formulário.
+ * Com medida válida no formulário, essa medida é a âncora e o resto segue a proporção.
+ * Sem âncora, a medida vem da estimativa em centímetros do Gemini, senão de um objeto conhecido, senão de um tamanho típico.
+ * O número gravado é sempre estimativa, em milímetros.
  */
 export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurnitureReading): MergeResult {
   const lines: EstimateLine[] = []
   const changes: PhotoChange[] = []
   const patch: MergeResult["patch"] = {}
   const proportions = reading.proportions
-  const scale = proportions ? scaleFromKnown(known, proportions) : null
-  const needsAnchor = Boolean(proportions) && scale == null
+  const plans = axisPlans(known, reading)
+  const scaleSource = combinedSource(plans)
 
   lines.push({
     id: "type",
@@ -170,19 +200,34 @@ export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurni
     applied: false,
   })
 
-  const suggestions = {
-    height: suggest(scale, proportions?.height),
-    width: suggest(scale, proportions?.width),
-    depth: suggest(scale, proportions?.depth),
+  const usedObject = Object.values(plans).some((plan) => plan.origin.source === "objeto-conhecido")
+  const usedGemini = Object.values(plans).some((plan) => plan.origin.source === "estimativa-do-gemini")
+  if (reading.knownObject && !usedObject) {
+    lines.push({
+      id: "known-object",
+      label: "Objeto conhecido",
+      text: `${objectDetail(reading.knownObject)}. estimativa. A escala das medidas não usou esse objeto.`,
+      applied: false,
+    })
   }
+
+  if (reading.estimatedCm && !usedGemini) {
+    lines.push({
+      id: "estimated-cm",
+      label: "Centímetros do Gemini",
+      text: `${formatGuess(reading.estimatedCm)}. Estimativa do Gemini, não é medida. O formulário não usou esse chute porque já havia uma medida válida de âncora.`,
+      applied: false,
+    })
+  }
+
   applyDimension(lines, patch, changes, {
     id: "height",
     field: "heightMm",
     lineLabel: "Altura",
     current: known.heightMm,
     raw: known.raw.height,
-    suggestion: suggestions.height,
-    hasScale: scale != null,
+    suggestion: plans.height.mm,
+    origin: plans.height.origin,
   })
   applyDimension(lines, patch, changes, {
     id: "width",
@@ -190,8 +235,8 @@ export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurni
     lineLabel: "Largura",
     current: known.widthMm,
     raw: known.raw.width,
-    suggestion: suggestions.width,
-    hasScale: scale != null,
+    suggestion: plans.width.mm,
+    origin: plans.width.origin,
   })
   applyDimension(lines, patch, changes, {
     id: "depth",
@@ -199,8 +244,8 @@ export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurni
     lineLabel: "Profundidade",
     current: known.depthMm,
     raw: known.raw.depth,
-    suggestion: suggestions.depth,
-    hasScale: scale != null,
+    suggestion: plans.depth.mm,
+    origin: plans.depth.origin,
   })
 
   const confidence = reading.confidence == null ? "não informada" : `${formatNumber(reading.confidence * 100)}%`
@@ -219,7 +264,58 @@ export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurni
     })
   }
 
-  return { patch, lines, changes, needsAnchor }
+  const needsAnchor = patch.heightMm === undefined && patch.widthMm === undefined && patch.depthMm === undefined
+  return { patch, lines, changes, needsAnchor, scaleSource }
+}
+
+export function scaleSourceSummary(source: PhotoScaleSource | null): string {
+  if (source === "ancora-do-formulario") {
+    return "Escala: âncora do formulário. Estimativa, não é medida."
+  }
+  if (source === "estimativa-do-gemini") {
+    return "Escala: estimativa do Gemini. Centímetros convertidos para milímetros. Não é medida."
+  }
+  if (source === "objeto-conhecido") {
+    return "Escala: objeto conhecido. Centímetros convertidos para milímetros. Estimativa, não é medida."
+  }
+  if (source === "tamanho-tipico") {
+    return "Escala: tamanho típico. Centímetros convertidos para milímetros. Estimativa, não é medida."
+  }
+  if (source === "mista") {
+    return "As medidas não vieram todas do mesmo lugar. A lista abaixo diz a origem de cada uma. Estimativa, não é medida."
+  }
+  return "Não deu para estimar as medidas."
+}
+
+const DIMENSION_FIELDS = { height: "heightMm", width: "widthMm", depth: "depthMm" } as const
+
+/** Texto curto ao lado do campo, para a origem ficar visível no formulário. */
+export function dimensionPhotoNotes(
+  lines: readonly EstimateLine[],
+): Partial<Record<(typeof DIMENSION_FIELDS)[DimensionAxis], string>> {
+  const notes: Partial<Record<(typeof DIMENSION_FIELDS)[DimensionAxis], string>> = {}
+  for (const line of lines) {
+    const field = DIMENSION_FIELDS[line.id as DimensionAxis]
+    if (!field || !line.applied) continue
+    if (line.text.includes("Estimativa do Gemini")) notes[field] = "Estimativa do Gemini, não é medida."
+    else if (line.text.includes("âncora do formulário")) notes[field] = "Estimativa da foto, pela âncora do formulário. Não é medida."
+    else if (line.text.includes("objeto conhecido")) notes[field] = "Estimativa da foto, por objeto conhecido. Não é medida."
+    else if (line.text.includes("tamanho típico")) notes[field] = "Estimativa da foto, por tamanho típico. Não é medida."
+  }
+  return notes
+}
+
+/** Valores de antes da análise, para o botão desfazer devolver o formulário. */
+export function photoUndoSnapshot(
+  form: Pick<FormState, PhotoField>,
+  patch: Partial<Pick<FormState, PhotoField>>,
+  tags: readonly PhotoField[],
+): PhotoUndoSnapshot {
+  const previous: PhotoUndoSnapshot["previous"] = {}
+  for (const field of PHOTO_FIELDS) {
+    if (patch[field] !== undefined) Object.assign(previous, { [field]: form[field] })
+  }
+  return { previous, tags: [...tags] }
 }
 
 /** Campos marcados pela última análise, menos o que a pessoa editou depois. */
@@ -249,6 +345,115 @@ export function scaleFromKnown(
   return scales.reduce((sum, value) => sum + value, 0) / scales.length
 }
 
+function axisPlans(known: KnownMeasurements, reading: GeminiFurnitureReading): Record<DimensionAxis, AxisPlan> {
+  const proportions = reading.proportions
+  const anchorScale = proportions ? scaleFromKnown(known, proportions) : null
+  if (proportions && anchorScale != null && anchorScale > 0) {
+    const origin: DimensionOrigin = { source: "ancora-do-formulario" }
+    return {
+      height: { origin, mm: suggest(anchorScale, proportions.height) },
+      width: { origin, mm: suggest(anchorScale, proportions.width) },
+      depth: { origin, mm: suggest(anchorScale, proportions.depth) },
+    }
+  }
+
+  const objectScale = knownObjectScale(reading, proportions)
+  const typical = typicalSizeForType(reading.furnitureType)
+  const typicalScale = proportions ? scaleFromTypical(typical, proportions) : null
+  const typicalOrigin: DimensionOrigin = {
+    source: "tamanho-tipico",
+    detail: typicalDetail(typical, proportions != null && typicalScale != null),
+  }
+  const absolute = {
+    height: typical.heightCm * 10,
+    width: typical.widthCm * 10,
+    depth: typical.depthCm * 10,
+  }
+  const objectOrigin: DimensionOrigin | null =
+    objectScale != null && reading.knownObject
+      ? { source: "objeto-conhecido", detail: objectDetail(reading.knownObject) }
+      : null
+
+  const plans = {} as Record<DimensionAxis, AxisPlan>
+  for (const axis of ["height", "width", "depth"] as const) {
+    const guessed = reading.estimatedCm?.[axis]
+    if (guessed != null && guessed > 0) {
+      const mm = Math.round(guessed * 10)
+      plans[axis] = { origin: { source: "estimativa-do-gemini" }, mm: mm > 0 ? mm : null }
+      continue
+    }
+    if (objectOrigin && objectScale != null && proportions) {
+      plans[axis] = { origin: objectOrigin, mm: suggest(objectScale, proportions[axis]) }
+      continue
+    }
+    if (typicalScale != null && proportions) {
+      plans[axis] = { origin: typicalOrigin, mm: suggest(typicalScale, proportions[axis]) }
+      continue
+    }
+    plans[axis] = { origin: typicalOrigin, mm: absolute[axis] }
+  }
+  return plans
+}
+
+function combinedSource(plans: Record<DimensionAxis, AxisPlan>): PhotoScaleSource {
+  const sources = new Set(Object.values(plans).map((plan) => plan.origin.source))
+  if (sources.size === 1) return [...sources][0]
+  return "mista"
+}
+
+function knownObjectScale(
+  reading: GeminiFurnitureReading,
+  proportions: GeminiFurnitureReading["proportions"],
+): number | null {
+  const object = reading.knownObject
+  if (!proportions || !object || object.proportion == null || object.sizeMm <= 0) return null
+  const scale = object.sizeMm / object.proportion
+  return Number.isFinite(scale) && scale > 0 ? scale : null
+}
+
+function scaleFromTypical(
+  typical: TypicalFurnitureSize,
+  proportions: { height: number; width: number; depth: number },
+): number {
+  const scales = [
+    (typical.heightCm * 10) / proportions.height,
+    (typical.widthCm * 10) / proportions.width,
+    (typical.depthCm * 10) / proportions.depth,
+  ]
+  return scales.reduce((sum, value) => sum + value, 0) / scales.length
+}
+
+function typicalDetail(typical: TypicalFurnitureSize, usedProportions: boolean): string {
+  const size = `${formatNumber(typical.heightCm)} × ${formatNumber(typical.widthCm)} × ${formatNumber(typical.depthCm)} cm`
+  const how = usedProportions
+    ? "A proporção da foto foi aplicada sobre esse tamanho"
+    : "Sem proporção na leitura, entrou esse tamanho inteiro"
+  return `${typical.label}: ${size}. ${how}`
+}
+
+function objectDetail(object: NonNullable<GeminiFurnitureReading["knownObject"]>): string {
+  const catalog = object.id ? knownObjectSize(object.id) : null
+  const note = catalog ? ` (${catalog.note})` : ""
+  return `${object.name}, ${formatNumber(object.sizeMm / 10)} cm${note}`
+}
+
+function dimensionLine(mm: number, changed: boolean, origin: DimensionOrigin): string {
+  const mmText = formatNumber(mm)
+  const cmText = formatNumber(mm / 10)
+  const change = changed ? "Substitui o valor anterior." : "Igual ao valor que já estava no formulário."
+  if (origin.source === "estimativa-do-gemini") {
+    return `${mmText} mm (${cmText} cm). Estimativa do Gemini, não é medida. Centímetros convertidos para milímetros porque o formulário guarda milímetros. ${change}`
+  }
+  const head = `${mmText} mm (${cmText} cm). estimativa, não é medida.`
+  if (origin.source === "ancora-do-formulario") {
+    return `${head} Veio da âncora do formulário. ${change}`
+  }
+  if (origin.source === "objeto-conhecido") {
+    return `${head} Centímetros convertidos para milímetros porque o formulário guarda milímetros. Veio de objeto conhecido: ${origin.detail}. ${change}`
+  }
+  return `${head} Centímetros convertidos para milímetros porque o formulário guarda milímetros. Veio de tamanho típico de ${origin.detail}. ${change}`
+}
+
 function applyDimension(
   lines: EstimateLine[],
   patch: MergeResult["patch"],
@@ -260,37 +465,33 @@ function applyDimension(
     current: number | null
     raw: string
     suggestion: number | null
-    hasScale: boolean
+    origin: DimensionOrigin
   },
 ): void {
-  if (spec.suggestion != null) {
-    const next = String(spec.suggestion)
-    patch[spec.field] = next
-    const changed = spec.current == null ? spec.raw.trim() !== next : spec.current !== spec.suggestion
-    changes.push({
-      field: spec.field,
-      label: FIELD_LABEL[spec.field],
-      previous: spec.raw.trim(),
-      next,
-      changed,
-    })
+  if (spec.suggestion == null) {
     lines.push({
       id: spec.id,
       label: spec.lineLabel,
-      text: changed
-        ? `${formatNumber(spec.suggestion)} mm. estimativa. Substitui o valor anterior.`
-        : `${formatNumber(spec.suggestion)} mm. estimativa. Igual ao valor que já estava no formulário.`,
-      applied: true,
+      text: "sem milímetro. estimativa. Esta medida não entrou no formulário.",
+      applied: false,
     })
     return
   }
+  const next = String(spec.suggestion)
+  patch[spec.field] = next
+  const changed = spec.current == null ? spec.raw.trim() !== next : spec.current !== spec.suggestion
+  changes.push({
+    field: spec.field,
+    label: FIELD_LABEL[spec.field],
+    previous: spec.raw.trim(),
+    next,
+    changed,
+  })
   lines.push({
     id: spec.id,
     label: spec.lineLabel,
-    text: spec.hasScale
-      ? "sem milímetro. estimativa. A proporção desta medida não veio na leitura."
-      : "sem milímetro. estimativa. Falta uma medida válida no formulário para transformar a proporção.",
-    applied: false,
+    text: dimensionLine(spec.suggestion, changed, spec.origin),
+    applied: true,
   })
 }
 
@@ -384,6 +585,11 @@ function applyColumns(
     text: "não deu para ver. estimativa. O formulário mantém o valor atual.",
     applied: false,
   })
+}
+
+function formatGuess(guess: NonNullable<GeminiFurnitureReading["estimatedCm"]>): string {
+  const part = (value: number | null) => (value == null ? "sem chute" : `${formatNumber(value)} cm`)
+  return `${part(guess.height)} × ${part(guess.width)} × ${part(guess.depth)}`
 }
 
 function suggest(scale: number | null, proportion: number | undefined): number | null {

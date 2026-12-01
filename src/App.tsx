@@ -10,6 +10,7 @@ import { photoFieldsAfterAnalysis, photoFieldsAfterEdit, type PhotoField } from 
 export default function App() {
   const [form, setForm] = useState<FormState>(sampleForm)
   const [photoFields, setPhotoFields] = useState<PhotoField[]>([])
+  const [photoNotes, setPhotoNotes] = useState<Partial<Record<"heightMm" | "widthMm" | "depthMm", string>>>({})
   const [formEpoch, setFormEpoch] = useState(0)
   const parsed = useMemo(() => parseForm(form), [form])
   const result = useMemo(() => (parsed.input ? generateProject(parsed.input) : null), [parsed])
@@ -28,8 +29,10 @@ export default function App() {
         <p className="eyebrow">Oficina Clara</p>
         <h1>Projeto de gaveteiro em MDF</h1>
         <p className="lede">
-          Você informa as medidas. A conta é determinística: a mesma entrada gera sempre as mesmas peças, o mesmo corte
-          e a mesma lista de materiais. Nenhum modelo inventa milímetro.
+          Você informa as medidas, ou pede uma estimativa pela foto. A foto pode estimar altura, largura e profundidade
+          em centímetros. Esse número é sempre estimativa, nunca medida de trena, e o formulário grava milímetros. A
+          conta das peças é determinística: a mesma entrada gera sempre as mesmas peças, o mesmo corte e a mesma lista
+          de materiais.
         </p>
         <div className="ticks" aria-hidden="true" />
       </header>
@@ -53,13 +56,15 @@ export default function App() {
             form={form}
             photoFields={photoFields}
             resetSignal={formEpoch}
-            onApply={(patch) => {
+            onApply={(patch, notes) => {
               setForm((current) => ({ ...current, ...patch }))
               setPhotoFields((current) => photoFieldsAfterAnalysis(current, patch))
+              setPhotoNotes((current) => ({ ...current, ...notes }))
             }}
             onUndo={(patch, tags) => {
               setForm((current) => ({ ...current, ...patch }))
               setPhotoFields([...tags])
+              setPhotoNotes({})
             }}
           />
           <ProjectForm
@@ -67,13 +72,20 @@ export default function App() {
             errors={errors}
             slideHint={slideHint}
             photoFields={photoFields}
+            photoNotes={photoNotes}
             onChange={(patch) => {
               setForm((current) => ({ ...current, ...patch }))
               setPhotoFields((current) => photoFieldsAfterEdit(current, patch))
+              setPhotoNotes((current) => {
+                const next = { ...current }
+                for (const field of Object.keys(patch) as Array<keyof typeof next>) delete next[field]
+                return next
+              })
             }}
             onSample={() => {
               setForm(sampleForm())
               setPhotoFields([])
+              setPhotoNotes({})
               setFormEpoch((epoch) => epoch + 1)
             }}
           />

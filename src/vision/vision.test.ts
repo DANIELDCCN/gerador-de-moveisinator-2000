@@ -1,16 +1,26 @@
 import { describe, expect, it } from "vitest"
 import readingSource from "./reading.ts?raw"
 import geminiSource from "./gemini.ts?raw"
+import estimatesSource from "../config/photoEstimates.ts?raw"
+import appSource from "../App.tsx?raw"
+import formSource from "../components/ProjectForm.tsx?raw"
 import dresserPhoto from "./fixtures/comoda-2x3.jpg"
+import { CARPENTRY } from "../config/carpentry"
+import { knownObjectSize, typicalSizeForType, TYPICAL_FURNITURE_FALLBACK, TYPICAL_FURNITURE_SIZES } from "../config/photoEstimates"
 import { findPackingProblems } from "../domain/packing"
 import { generateProject } from "../domain/project"
 import { parseForm, sampleForm } from "../form/parse"
 import { VISION_MESSAGES } from "./messages"
 import {
+  knownFromForm,
+  dimensionPhotoNotes,
   mergePhotoReading,
   photoFieldsAfterAnalysis,
   photoFieldsAfterEdit,
+  photoUndoSnapshot,
+  scaleSourceSummary,
   type KnownMeasurements,
+  type PhotoField,
 } from "./merge"
 import { GEMINI_ENDPOINT, messageForGeminiFailure, parseGeminiReading, readFurniturePhoto } from "./reading"
 import type { GeminiFurnitureReading } from "./types"
@@ -22,6 +32,8 @@ const chest: GeminiFurnitureReading = {
   columnCount: null,
   doorCount: 0,
   proportions: { height: 2, width: 1, depth: 0.5 },
+  estimatedCm: null,
+  knownObject: null,
   confidence: 0.8,
   notes: "Quatro gavetas empilhadas.",
   raisedFeet: null,
@@ -111,6 +123,10 @@ describe("junção da foto com o formulário", () => {
     })
     expect(result.changes.find((change) => change.field === "drawerCount")?.changed).toBe(false)
     expect(result.lines.find((line) => line.id === "height")?.applied).toBe(true)
+    expect(result.lines.find((line) => line.id === "height")?.text).toContain("âncora do formulário")
+    expect(result.lines.find((line) => line.id === "height")?.text).toContain("não é medida")
+    expect(result.lines.find((line) => line.id === "width")?.text).not.toContain("tamanho típico")
+    expect(result.scaleSource).toBe("ancora-do-formulario")
     expect(result.lines.every((line) => line.text.toLowerCase().includes("estimativa"))).toBe(true)
   })
 
@@ -124,7 +140,12 @@ describe("junção da foto com o formulário", () => {
       next: "500",
       changed: true,
     })
-    expect(result.lines.find((line) => line.id === "width")?.text).toContain("estimativa")
+    expect(result.lines.find((line) => line.id === "width")?.text).toBe(
+      "500 mm (50 cm). estimativa, não é medida. Veio da âncora do formulário. Substitui o valor anterior.",
+    )
+    expect(result.lines.find((line) => line.id === "height")?.text).toBe(
+      "1.000 mm (100 cm). estimativa, não é medida. Veio da âncora do formulário. Igual ao valor que já estava no formulário.",
+    )
     expect(result.lines.find((line) => line.id === "height")?.applied).toBe(true)
   })
 
@@ -142,18 +163,205 @@ describe("junção da foto com o formulário", () => {
     expect(result.changes.find((change) => change.field === "depthMm")).toMatchObject({ previous: "", next: "275" })
   })
 
-  it("não inventa milímetro sem nenhuma medida válida", () => {
+  it("sem medida válida usa o tamanho típico do tipo e diz que é estimativa", () => {
+    const gaveteiro = typicalSizeForType("gaveteiro")
+    expect(gaveteiro).toMatchObject({ heightCm: 100, widthCm: 60, depthCm: 45 })
     const result = mergePhotoReading(known(), chest)
-    expect(result.needsAnchor).toBe(true)
-    expect(result.patch.heightMm).toBeUndefined()
-    expect(result.patch.widthMm).toBeUndefined()
-    expect(result.patch.depthMm).toBeUndefined()
+    const scale = (1000 / 2 + 600 / 1 + 450 / 0.5) / 3
+    expect(result.needsAnchor).toBe(false)
+    expect(result.scaleSource).toBe("tamanho-tipico")
+    expect(result.patch.heightMm).toBe(String(Math.round(scale * 2)))
+    expect(result.patch.widthMm).toBe(String(Math.round(scale * 1)))
+    expect(result.patch.depthMm).toBe(String(Math.round(scale * 0.5)))
     expect(result.patch.drawerCount).toBe("4")
-    expect(result.lines.find((line) => line.id === "height")?.text).toContain("estimativa")
-    expect(result.lines.find((line) => line.id === "height")?.applied).toBe(false)
+    const height = result.lines.find((line) => line.id === "height")
+    expect(height?.applied).toBe(true)
+    expect(height?.text).toContain("tamanho típico")
+    expect(height?.text).toContain("gaveteiro")
+    expect(height?.text).toContain("100 × 60 × 45 cm")
+    expect(height?.text).toContain("Centímetros convertidos para milímetros")
+    expect(height?.text).toContain("estimativa, não é medida")
+    expect(height?.text).toContain("A proporção da foto foi aplicada sobre esse tamanho")
+    expect(height?.text).not.toContain("objeto conhecido")
   })
 
-  it("não apaga altura inválida sem escala e substitui gaveta que não é número", () => {
+  it("sem proporção grava o tamanho típico inteiro, em milímetros", () => {
+    const result = mergePhotoReading(known(), { ...chest, proportions: null, furnitureType: "cômoda" })
+    expect(result.scaleSource).toBe("tamanho-tipico")
+    expect(result.patch).toMatchObject({ heightMm: "850", widthMm: "1200", depthMm: "450", drawerCount: "4" })
+    expect(result.lines.find((line) => line.id === "height")?.text).toBe(
+      "850 mm (85 cm). estimativa, não é medida. Centímetros convertidos para milímetros porque o formulário guarda milímetros. Veio de tamanho típico de cômoda: 85 × 120 × 45 cm. Sem proporção na leitura, entrou esse tamanho inteiro. Substitui o valor anterior.",
+    )
+    expect(result.lines.find((line) => line.id === "depth")?.text).toContain("tamanho típico")
+  })
+
+  it("sem âncora a estimativa do Gemini entra no formulário e vence objeto conhecido e tamanho típico", () => {
+    const a4 = knownObjectSize("a4-longo")
+    expect(a4?.sizeMm).toBe(297)
+    const result = mergePhotoReading(known(), {
+      ...chest,
+      knownObject: { id: "a4-longo", name: "folha A4", sizeMm: 297, proportion: 1 },
+      estimatedCm: { height: 10, width: 10, depth: 10 },
+    })
+    expect(result.scaleSource).toBe("estimativa-do-gemini")
+    expect(result.needsAnchor).toBe(false)
+    expect(result.patch).toMatchObject({ heightMm: "100", widthMm: "100", depthMm: "100" })
+    const height = result.lines.find((line) => line.id === "height")
+    expect(height?.applied).toBe(true)
+    expect(height?.text).toBe(
+      "100 mm (10 cm). Estimativa do Gemini, não é medida. Centímetros convertidos para milímetros porque o formulário guarda milímetros. Substitui o valor anterior.",
+    )
+    expect(height?.text).not.toContain("tamanho típico")
+    expect(result.lines.find((line) => line.id === "known-object")?.text).toContain("não usou esse objeto")
+    expect(dimensionPhotoNotes(result.lines).heightMm).toBe("Estimativa do Gemini, não é medida.")
+  })
+
+  it("eixo sem chute do Gemini cai no objeto conhecido, e a lista diz as duas origens", () => {
+    const result = mergePhotoReading(known(), {
+      ...chest,
+      knownObject: { id: "a4-longo", name: "folha A4", sizeMm: 297, proportion: 1 },
+      estimatedCm: { height: 80, width: null, depth: null },
+    })
+    expect(result.scaleSource).toBe("mista")
+    expect(result.patch).toMatchObject({ heightMm: "800", widthMm: "297", depthMm: "149" })
+    expect(result.lines.find((line) => line.id === "height")?.text).toContain("Estimativa do Gemini")
+    expect(result.lines.find((line) => line.id === "width")?.text).toContain("objeto conhecido")
+    expect(result.lines.find((line) => line.id === "depth")?.text).toContain("objeto conhecido")
+    expect(scaleSourceSummary(result.scaleSource)).toContain("não vieram todas do mesmo lugar")
+  })
+
+  it("a âncora do formulário vence objeto conhecido e tamanho típico", () => {
+    const result = mergePhotoReading(known({ heightMm: 1000, occupied: { height: true } }), {
+      ...chest,
+      knownObject: { id: "a4-longo", name: "folha A4", sizeMm: 297, proportion: 1 },
+      estimatedCm: { height: 10, width: 10, depth: 10 },
+    })
+    expect(result.scaleSource).toBe("ancora-do-formulario")
+    expect(result.patch).toEqual({ heightMm: "1000", widthMm: "500", depthMm: "250", drawerCount: "4" })
+    expect(result.lines.find((line) => line.id === "height")?.text).toContain("âncora do formulário")
+    expect(result.lines.find((line) => line.id === "height")?.text).not.toContain("Estimativa do Gemini")
+    expect(result.patch.heightMm).not.toBe("100")
+    expect(result.lines.find((line) => line.id === "known-object")?.applied).toBe(false)
+    expect(result.lines.find((line) => line.id === "known-object")?.text).toContain("não usou esse objeto")
+    expect(result.lines.find((line) => line.id === "estimated-cm")?.text).toContain("Estimativa do Gemini")
+    expect(result.lines.find((line) => line.id === "estimated-cm")?.text).toContain("não usou esse chute")
+    expect(result.lines.find((line) => line.id === "estimated-cm")?.applied).toBe(false)
+  })
+
+  it("objeto fora do catálogo usa o tamanho em centímetros que a leitura trouxe", () => {
+    const reading = parseGeminiReading({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  isFurniture: true,
+                  furnitureType: "gaveteiro",
+                  drawerCount: 4,
+                  columnCount: 1,
+                  doorCount: 0,
+                  proportionHeight: 2,
+                  proportionWidth: 1,
+                  proportionDepth: 0.5,
+                  knownObjectId: "",
+                  knownObjectName: "caderno",
+                  knownObjectSizeCm: 20,
+                  knownObjectProportion: 1,
+                  confidence: 0.5,
+                  notes: "Um caderno ao lado.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    })
+    expect(reading.knownObject).toEqual({ id: "", name: "caderno", sizeMm: 200, proportion: 1 })
+    const result = mergePhotoReading(known(), reading)
+    expect(result.scaleSource).toBe("objeto-conhecido")
+    expect(result.patch).toMatchObject({ heightMm: "400", widthMm: "200", depthMm: "100" })
+    expect(result.lines.find((line) => line.id === "width")?.text).toContain("objeto conhecido: caderno, 20 cm")
+  })
+
+  it("o catálogo manda na medida do objeto, mesmo se o modelo errar os centímetros", () => {
+    const reading = parseGeminiReading({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  isFurniture: true,
+                  furnitureType: "gaveteiro",
+                  drawerCount: 4,
+                  columnCount: 0,
+                  doorCount: 0,
+                  proportionHeight: 2,
+                  proportionWidth: 1,
+                  proportionDepth: 0.5,
+                  knownObjectId: "A4-LONGO",
+                  knownObjectName: "errado",
+                  knownObjectSizeCm: 10,
+                  knownObjectProportion: 1,
+                  confidence: 0.4,
+                  notes: "Folha ao lado.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    })
+    expect(reading.knownObject).toMatchObject({ id: "a4-longo", name: "folha A4", sizeMm: 297, proportion: 1 })
+    expect(reading.columnCount).toBeNull()
+  })
+
+  it("tipo desconhecido cai no tamanho típico de reserva", () => {
+    expect(TYPICAL_FURNITURE_FALLBACK).toMatchObject({ heightCm: 90, widthCm: 80, depthCm: 45 })
+    expect(typicalSizeForType("mesa de canto")).toBe(TYPICAL_FURNITURE_FALLBACK)
+    expect(typicalSizeForType("Cômoda de madeira").id).toBe("comoda")
+    const result = mergePhotoReading(known(), { ...chest, proportions: null, furnitureType: "outro" })
+    expect(result.patch).toMatchObject({ heightMm: "900", widthMm: "800", depthMm: "450" })
+    expect(result.lines.find((line) => line.id === "height")?.text).toContain("tamanho típico")
+  })
+
+  it("marca da foto os campos escritos e o desfazer devolve o formulário", () => {
+    const form = {
+      ...sampleForm(),
+      heightMm: "alto",
+      widthMm: "",
+      depthMm: "",
+      drawerCount: "2",
+      columnCount: "1",
+    }
+    const merged = mergePhotoReading(knownFromForm(form), { ...chest, columnCount: 2 })
+    const previousTags: PhotoField[] = ["widthMm"]
+    const snapshot = photoUndoSnapshot(form, merged.patch, previousTags)
+    const applied = { ...form, ...merged.patch }
+    expect(photoFieldsAfterAnalysis([], merged.patch)).toEqual([
+      "heightMm",
+      "widthMm",
+      "depthMm",
+      "drawerCount",
+      "columnCount",
+    ])
+    expect(applied.heightMm).not.toBe("alto")
+    expect(applied.heightMm).toBe(merged.patch.heightMm)
+    expect({ ...applied, ...snapshot.previous }).toEqual(form)
+    expect(snapshot.tags).toEqual(["widthMm"])
+    expect(merged.changes.find((change) => change.field === "heightMm")).toMatchObject({
+      previous: "alto",
+      changed: true,
+    })
+    expect(merged.lines.find((line) => line.id === "height")?.text).toContain("estimativa")
+    expect(formSource).toContain("da foto")
+    expect(formSource).toContain("estimativa")
+    expect(appSource).toContain("pode estimar altura, largura e profundidade")
+    expect(appSource).not.toContain("inventa milímetro")
+  })
+
+  it("substitui altura inválida pela estimativa e gaveta que não é número", () => {
     const result = mergePhotoReading(
       known({
         occupied: { height: true, drawers: true },
@@ -161,13 +369,15 @@ describe("junção da foto com o formulário", () => {
       }),
       chest,
     )
-    expect(result.patch.heightMm).toBeUndefined()
+    expect(result.patch.heightMm).toBeDefined()
+    expect(result.scaleSource).toBe("tamanho-tipico")
     expect(result.patch.drawerCount).toBe("4")
     expect(result.changes.find((change) => change.field === "drawerCount")).toMatchObject({
       previous: "muitas",
       next: "4",
       changed: true,
     })
+    expect(result.changes.find((change) => change.field === "heightMm")?.previous).toBe("alto")
   })
 
   it("substitui o número de gavetas digitado", () => {
@@ -246,6 +456,8 @@ describe("resposta simulada do Gemini", () => {
     expect(reading.confidence).toBeCloseTo(0.7)
     expect(reading.columnCount).toBeNull()
     expect(reading.doorCount).toBe(1)
+    expect(reading.estimatedCm).toBeNull()
+    expect(reading.knownObject).toBeNull()
     const merged = mergePhotoReading(known({ heightMm: 900, occupied: { height: true } }), reading)
     expect(merged.patch.widthMm).toBe("600")
     expect(merged.patch.depthMm).toBe("300")
@@ -336,8 +548,15 @@ describe("resposta simulada do Gemini", () => {
     expect(body).toContain("raisedFeet")
     expect(body).toContain("topOverhang")
     expect(body).toContain("quantidade de gavetas em cada coluna")
+    expect(body).toContain("knownObjectId")
+    expect(body).toContain("estimatedHeightCm")
+    expect(body).toContain("pode estimar centímetros")
+    expect(body).not.toContain("Não invente milímetros")
+    expect(readingSource).not.toContain("Não invente milímetros")
     expect(readingSource).not.toMatch(/AIza[0-9A-Za-z_-]{10,}/)
     expect(geminiSource).not.toMatch(/AIza[0-9A-Za-z_-]{10,}/)
+    expect(estimatesSource).toContain("[CONFIRMAR]")
+    expect(estimatesSource).not.toContain("CARPENTRY")
   })
 })
 
@@ -525,6 +744,59 @@ describe("cômoda de 2 colunas por 3 gavetas", () => {
     expect(kept.patch.topOverhangMm).toBeUndefined()
     expect(kept.patch.frame).toBeUndefined()
     expect(kept.lines.find((line) => line.id === "feet")?.applied).toBe(false)
+  })
+
+  it("foto sem pés não liga o roda-pé, e desfazer devolve pés, sobra, moldura e roda-pé", () => {
+    const form = sampleForm()
+    expect(form.feetEnabled).toBe(false)
+    expect(form.plinthEnabled).toBe(true)
+    const merged = mergePhotoReading(knownFromForm(form), {
+      ...chest,
+      raisedFeet: "sim",
+      topOverhang: "sim",
+      frame: "base",
+    })
+    expect(merged.patch).toMatchObject({
+      feetEnabled: true,
+      plinthEnabled: false,
+      topOverhangMm: String(CARPENTRY.defaultTopOverhangMm),
+      frame: "base",
+    })
+    const tags = photoFieldsAfterAnalysis([], merged.patch)
+    expect(tags).toEqual(expect.arrayContaining(["feetEnabled", "plinthEnabled", "topOverhangMm", "frame"]))
+    const snapshot = photoUndoSnapshot(form, merged.patch, [])
+    expect({ ...form, ...merged.patch, ...snapshot.previous }).toMatchObject({
+      feetEnabled: false,
+      plinthEnabled: true,
+      topOverhangMm: form.topOverhangMm,
+      frame: "nenhuma",
+    })
+
+    const noFeet = mergePhotoReading(knownFromForm({ ...form, plinthEnabled: false }), { ...chest, raisedFeet: "nao" })
+    expect(noFeet.patch.feetEnabled).toBe(false)
+    expect(noFeet.patch.plinthEnabled).toBeUndefined()
+    expect(noFeet.lines.find((line) => line.id === "feet")?.text).toContain("sem pés levantados")
+  })
+})
+
+describe("tamanhos típicos marcados para confirmar", () => {
+  it("lista os centímetros novos sem mexer na ideia de cada tipo", () => {
+    expect(TYPICAL_FURNITURE_SIZES.map((size) => [size.id, size.heightCm, size.widthCm, size.depthCm])).toEqual([
+      ["gaveteiro", 100, 60, 45],
+      ["comoda", 85, 120, 45],
+      ["armario", 180, 80, 50],
+      ["estante", 180, 80, 30],
+      ["buffet", 80, 160, 45],
+    ])
+    expect([
+      TYPICAL_FURNITURE_FALLBACK.heightCm,
+      TYPICAL_FURNITURE_FALLBACK.widthCm,
+      TYPICAL_FURNITURE_FALLBACK.depthCm,
+    ]).toEqual([90, 80, 45])
+    expect(knownObjectSize("a4-curto")?.sizeMm).toBe(210)
+    expect(knownObjectSize("tomada")?.sizeMm).toBe(120)
+    expect(knownObjectSize("porta")?.sizeMm).toBe(2100)
+    expect(knownObjectSize("tijolo")?.sizeMm).toBe(190)
   })
 })
 

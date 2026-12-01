@@ -1,3 +1,4 @@
+import { knownObjectSize } from "../config/photoEstimates"
 import { VISION_MESSAGES, VisionError } from "./messages"
 import type { GeminiFurnitureReading } from "./types"
 
@@ -17,6 +18,13 @@ const PHOTO_SCHEMA = {
     proportionHeight: { type: "NUMBER" },
     proportionWidth: { type: "NUMBER" },
     proportionDepth: { type: "NUMBER" },
+    estimatedHeightCm: { type: "NUMBER" },
+    estimatedWidthCm: { type: "NUMBER" },
+    estimatedDepthCm: { type: "NUMBER" },
+    knownObjectId: { type: "STRING" },
+    knownObjectName: { type: "STRING" },
+    knownObjectSizeCm: { type: "NUMBER" },
+    knownObjectProportion: { type: "NUMBER" },
     confidence: { type: "NUMBER" },
     notes: { type: "STRING" },
     raisedFeet: { type: "INTEGER" },
@@ -32,6 +40,13 @@ const PHOTO_SCHEMA = {
     "proportionHeight",
     "proportionWidth",
     "proportionDepth",
+    "estimatedHeightCm",
+    "estimatedWidthCm",
+    "estimatedDepthCm",
+    "knownObjectId",
+    "knownObjectName",
+    "knownObjectSizeCm",
+    "knownObjectProportion",
     "confidence",
     "notes",
     "raisedFeet",
@@ -42,15 +57,20 @@ const PHOTO_SCHEMA = {
 
 const PROMPT = [
   "Olhe a foto e descreva só o que dá para ver.",
-  "Não invente milímetros e não calcule um projeto.",
+  "A foto pode estimar centímetros de altura, largura e profundidade. É estimativa, não medida de trena. Não calcule um projeto de marcenaria.",
   "Se não der para ver um item, use 0. Não chute.",
   "Se não for um móvel, isFurniture=false.",
-  "furnitureType em português curto: gaveteiro, cômoda, armário, estante ou outro.",
+  "furnitureType em português curto: gaveteiro, cômoda, armário, estante, buffet ou outro.",
   "drawerCount é a quantidade de gavetas em cada coluna, não a soma das duas. Use 0 se não houver gaveta.",
   "columnCount é 1 ou 2. Use 2 só quando der para ver duas colunas lado a lado. Use 1 quando as gavetas formam uma pilha só. Se não der para ver, use 0 e não chute.",
   "Uma cômoda com duas colunas de três gavetas tem drawerCount=3 e columnCount=2.",
   "doorCount é um inteiro visível. Use 0 se não houver porta.",
-  "proportionHeight, proportionWidth e proportionDepth são a proporção relativa entre altura, largura e profundidade. Não são milímetros. Use números positivos.",
+  "proportionHeight, proportionWidth e proportionDepth são a proporção relativa entre altura, largura e profundidade. Não são centímetros. Use números positivos.",
+  "estimatedHeightCm, estimatedWidthCm e estimatedDepthCm são a sua estimativa em centímetros. Use 0 se não der para estimar esse eixo.",
+  "Se houver um objeto conhecido que sirva de escala, preencha knownObjectId com um destes: a4-longo (folha A4, lado maior, 29,7 cm), a4-curto (folha A4, lado menor, 21 cm), tomada (maior medida cerca de 12 cm), porta (altura cerca de 210 cm) ou tijolo (comprimento cerca de 19 cm).",
+  "knownObjectProportion é o tamanho desse objeto na mesma unidade das proporções do móvel. Exemplo: se a altura do móvel vale 8 e o lado maior da folha A4 aparece com tamanho 2 nessa mesma unidade, knownObjectId=a4-longo e knownObjectProportion=2.",
+  "Se não houver objeto conhecido, knownObjectId vazio, knownObjectName vazio, knownObjectSizeCm 0 e knownObjectProportion 0.",
+  "Se o objeto não estiver na lista, deixe knownObjectId vazio, escreva o nome em knownObjectName e o tamanho real em centímetros em knownObjectSizeCm.",
   "raisedFeet: 2 se o corpo fica acima de pés, mesmo que o pé seja curvo. 1 se o móvel desce até o piso ou só tem roda-pé. 0 se não der para ver.",
   "topOverhang: 2 se o tampo é mais largo e mais fundo que o corpo, com sobra na frente e nas laterais. 1 se o tampo alinha com o corpo. 0 se não der para ver.",
   "frame: 1 sem moldura, 2 moldura reta só na base, 3 só em volta do tampo, 4 nas duas. 0 se não der para ver. Ignore entalhe, tupia e curva.",
@@ -107,6 +127,8 @@ export function parseGeminiReading(body: unknown): GeminiFurnitureReading {
     columnCount: readColumnCount(record.columnCount),
     doorCount: readCount(record.doorCount),
     proportions,
+    estimatedCm: readEstimatedCm(record),
+    knownObject: readKnownObject(record),
     confidence: readConfidence(record.confidence),
     notes: typeof record.notes === "string" ? record.notes.trim() : "",
     raisedFeet: readYesNo(record.raisedFeet),
@@ -222,6 +244,27 @@ function readProportions(record: Record<string, unknown>): GeminiFurnitureReadin
   const depth = positive(record.proportionDepth)
   if (height == null || width == null || depth == null) return null
   return { height, width, depth }
+}
+
+function readEstimatedCm(record: Record<string, unknown>): GeminiFurnitureReading["estimatedCm"] {
+  const height = positive(record.estimatedHeightCm)
+  const width = positive(record.estimatedWidthCm)
+  const depth = positive(record.estimatedDepthCm)
+  if (height == null && width == null && depth == null) return null
+  return { height, width, depth }
+}
+
+function readKnownObject(record: Record<string, unknown>): GeminiFurnitureReading["knownObject"] {
+  const id = typeof record.knownObjectId === "string" ? record.knownObjectId.trim().toLowerCase() : ""
+  const rawName = typeof record.knownObjectName === "string" ? record.knownObjectName.trim() : ""
+  const rawSizeCm = positive(record.knownObjectSizeCm)
+  const proportion = positive(record.knownObjectProportion)
+  const catalog = id ? knownObjectSize(id) : null
+  if (catalog) return { id: catalog.id, name: catalog.label, sizeMm: catalog.sizeMm, proportion }
+  if (rawName && rawSizeCm != null) {
+    return { id: "", name: rawName, sizeMm: Math.round(rawSizeCm * 10), proportion }
+  }
+  return null
 }
 
 function positive(value: unknown): number | null {

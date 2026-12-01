@@ -2,7 +2,7 @@
 
 Gerador de projeto de **gaveteiro em MDF**. A pessoa informa as medidas de fora, a espessura, o número de gavetas, o roda-pé e a corrediça. O programa devolve peças com medida, plano de corte nas chapas, lista de materiais, passo a passo de montagem, uma vista explodida e um PDF.
 
-A conta é determinística e roda no navegador. A mesma entrada produz sempre o mesmo projeto. Nenhum modelo de IA calcula milímetro: a foto, quando você pede, estima tipo, gavetas e proporção, e o programa converte a proporção em milímetro usando uma medida que já estava no formulário.
+A conta das peças é determinística e roda no navegador. A mesma entrada produz sempre o mesmo projeto. A foto, quando você pede, pode estimar tipo, gavetas, proporção e centímetros de altura, largura e profundidade. Esse tamanho é sempre estimativa, nunca medida de trena. O programa grava milímetros no formulário. Se já existe uma medida válida, ela é a âncora. Sem âncora, entra a estimativa do Gemini em centímetros, senão um objeto conhecido, senão um tamanho típico marcado com [CONFIRMAR]. A lista diz de onde veio cada número.
 
 Feito para Daniel Carvalho, com interface em português (pt-BR), alto contraste e sem usar cor como única informação. O tipo é [Atkinson Hyperlegible](https://brailleinstitute.org/freefont). Padrões, rótulos e texto marcam o que cada peça é.
 
@@ -79,6 +79,8 @@ A tela repete essa lista no fim do formulário e avisa que os padrões ainda pre
 
 Não espalhe número de marcenaria pelo resto do código. O motor só lê esse arquivo.
 
+Os tamanhos típicos da foto e as medidas dos objetos de escala (folha A4, tomada, porta, tijolo) ficam em [`src/config/photoEstimates.ts`](src/config/photoEstimates.ts), também com [CONFIRMAR]. Eles não entram no corte e não mudam os valores deste arquivo.
+
 ## Testes
 
 ```bash
@@ -97,7 +99,7 @@ O exemplo 900 × 600 × 450 mm trava as deduções (espessura, folga, corrediça
 
 ## Roteiro
 
-1. **Visão, ligada.** A pessoa cola a própria chave do Gemini. Ela fica só no navegador (`localStorage`) e a foto vai direto para `gemini-3.5-flash-lite` no Google. A resposta traz tipo, gavetas, portas, proporção e confiança. Uma leitura bem-sucedida entra na hora no formulário e substitui o exemplo ou o que já estava digitado nos campos que a foto consegue inferir. Cada campo continua editável; o que a pessoa alterar depois permanece, até uma nova análise. O campo leva a marca “da foto”, e “desfazer análise da foto” devolve os valores anteriores. Não há chave no repositório.
+1. **Visão, ligada.** A pessoa cola a própria chave do Gemini. Ela fica só no navegador (`localStorage`) e a foto vai direto para `gemini-3.5-flash-lite` no Google. A resposta traz tipo, gavetas, portas, proporção, uma estimativa em centímetros e, se der para ver, um objeto conhecido para escala. Uma leitura bem-sucedida entra na hora no formulário e substitui o exemplo ou o que já estava digitado nos campos que a foto consegue inferir. Com medida válida, ela é a âncora. Sem medida, a estimativa do Gemini em centímetros entra no campo e o texto diz isso; se esse eixo não veio, entra um objeto conhecido ou um tamanho típico. Pés levantados, sobra do tampo e moldura também entram quando a foto mostra. O roda-pé não liga só porque a foto não tem pés. Cada campo continua editável; o que a pessoa alterar depois permanece, até uma nova análise. O campo leva a marca “da foto” e o texto “estimativa”, e “desfazer análise da foto” devolve os valores anteriores. A fachada também vira uma grade de 3 cm ou 5 cm, com endereço de planilha e uma célula de borda. O Gemini ainda não preenche essa grade. Não há chave no repositório.
 2. **Mais móveis.** Estante, armário, bancada. Cada tipo ganha o próprio módulo puro, no mesmo estilo de `src/domain/gaveteiro.ts`.
 3. **Fase 2, outros materiais.** Metal e madeira maciça, com regras próprias de junta, folga e borda. O MDF continua o caminho já testado.
 4. **Empacotar com Capacitor** para publicar na Play Store, reaproveitando este front estático. Não faz parte deste MVP.

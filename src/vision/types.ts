@@ -12,8 +12,22 @@ export interface GeminiFurnitureReading {
   /** 1 ou 2 quando a foto mostra. null se não deu para ver. */
   columnCount: number | null
   doorCount: number | null
-  /** Números relativos, não milímetros. */
+  /** Números relativos, não centímetros. */
   proportions: { height: number; width: number; depth: number } | null
+  /**
+   * Chute do modelo, em centímetros. Sem âncora no formulário, cada eixo positivo
+   * entra no formulário como estimativa do Gemini. Eixo ausente fica null.
+   */
+  estimatedCm: { height: number | null; width: number | null; depth: number | null } | null
+  /** Objeto de escala visto na foto, se a leitura apontar um. */
+  knownObject: {
+    id: string
+    name: string
+    /** Medida real do objeto, em milímetros. */
+    sizeMm: number
+    /** Tamanho do objeto na mesma unidade das proporções do móvel. */
+    proportion: number | null
+  } | null
   /** 0 a 1. */
   confidence: number | null
   notes: string
