@@ -1,5 +1,6 @@
 import { knownObjectSize } from "../config/photoEstimates"
 import { VISION_MESSAGES, VisionError } from "./messages"
+import type { FrontRegionInput } from "./regions"
 import type { GeminiFurnitureReading } from "./types"
 
 /** Modelo gratuito atual com leitura de imagem. O 2.5 Flash deixa de ser opção nova em 1º/12/2026. */
@@ -30,6 +31,19 @@ const PHOTO_SCHEMA = {
     raisedFeet: { type: "INTEGER" },
     topOverhang: { type: "INTEGER" },
     frame: { type: "INTEGER" },
+    regions: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          range: { type: "STRING" },
+          type: { type: "STRING" },
+          fina: { type: "BOOLEAN" },
+          passaDaBorda: { type: "BOOLEAN" },
+        },
+        required: ["range", "type", "fina", "passaDaBorda"],
+      },
+    },
   },
   required: [
     "isFurniture",
@@ -52,6 +66,7 @@ const PHOTO_SCHEMA = {
     "raisedFeet",
     "topOverhang",
     "frame",
+    "regions",
   ],
 } as const
 
@@ -74,6 +89,9 @@ const PROMPT = [
   "raisedFeet: 2 se o corpo fica acima de pés, mesmo que o pé seja curvo. 1 se o móvel desce até o piso ou só tem roda-pé. 0 se não der para ver.",
   "topOverhang: 2 se o tampo é mais largo e mais fundo que o corpo, com sobra na frente e nas laterais. 1 se o tampo alinha com o corpo. 0 se não der para ver.",
   "frame: 1 sem moldura, 2 moldura reta só na base, 3 só em volta do tampo, 4 nas duas. 0 se não der para ver. Ignore entalhe, tupia e curva.",
+  "regions é a fachada vista de frente, na grade de células. A1 é a borda superior esquerda e o corpo começa em B2. A lateral de uma foto 3/4 não vira coluna extra.",
+  "Cada região é um retângulo fechado no formato B2:F3, com type igual a gaveta, porta, nicho, tampo, base, pé, rodízio, montante, travessa ou vazio.",
+  "fina=true quando a faixa não preenche a célula, como uma travessa fina. passaDaBorda=true quando o detalhe continua além da borda da grade. Não invente células fora da grade.",
   "confidence vai de 0 a 1.",
   "notes em uma frase, em português.",
 ].join(" ")
@@ -134,6 +152,7 @@ export function parseGeminiReading(body: unknown): GeminiFurnitureReading {
     raisedFeet: readYesNo(record.raisedFeet),
     topOverhang: readYesNo(record.topOverhang),
     frame: readFrame(record.frame),
+    regions: readRegions(record.regions),
   }
 }
 
@@ -200,6 +219,18 @@ function textFromBody(body: unknown): string | null {
 
 function stripFence(text: string): string {
   return text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
+}
+
+function readRegions(value: unknown): FrontRegionInput[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return []
+    const record = item as Record<string, unknown>
+    const range = typeof record.range === "string" ? record.range.trim() : ""
+    const type = typeof record.type === "string" ? record.type.trim() : ""
+    if (!range && !type) return []
+    return [{ range, type, fina: record.fina === true, passaDaBorda: record.passaDaBorda === true }]
+  })
 }
 
 function readYesNo(value: unknown): "sim" | "nao" | null {

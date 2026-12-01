@@ -38,6 +38,14 @@ export interface FrontGrid {
 
 export type FrontGridResult = { ok: true; grid: FrontGrid } | { ok: false; message: string }
 
+/** A → 0, Z → 25, AA → 26. null se não for letra. */
+export function columnIndex(letters: string): number | null {
+  if (!/^[A-Z]+$/.test(letters)) return null
+  let n = 0
+  for (const char of letters) n = n * 26 + (char.charCodeAt(0) - 64)
+  return n - 1
+}
+
 /** 0 → A, 25 → Z, 26 → AA, 27 → AB. */
 export function columnLetter(index: number): string {
   let n = index + 1

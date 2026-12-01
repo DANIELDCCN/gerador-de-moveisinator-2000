@@ -4,6 +4,7 @@ import type { FormState } from "../form/parse"
 import { FrontGridView } from "./FrontGrid"
 import { readGeminiKey, writeGeminiKey } from "../vision/keyStorage"
 import { buildFrontGrid, CELL_OPTIONS, DEFAULT_CELL_CM, type CellCm } from "../vision/grid"
+import { placeFrontRegions, type FrontRegionInput } from "../vision/regions"
 import {
   dimensionPhotoNotes,
   knownFromForm,
@@ -36,7 +37,9 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
   const [message, setMessage] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [cellCm, setCellCm] = useState<CellCm>(DEFAULT_CELL_CM)
+  const [regions, setRegions] = useState<FrontRegionInput[]>([])
   const grid = useMemo(() => buildFrontGrid(form.widthMm, form.heightMm, cellCm), [form.widthMm, form.heightMm, cellCm])
+  const placed = useMemo(() => (grid.ok ? placeFrontRegions(grid.grid, regions) : null), [grid, regions])
 
   useEffect(() => {
     setApiKey(readGeminiKey())
@@ -48,6 +51,7 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
   useEffect(() => {
     setReport(null)
     setUndo(null)
+    setRegions([])
   }, [resetSignal])
 
   function choose(next: File | null) {
@@ -87,6 +91,7 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
       })
       const merged = mergePhotoReading(knownFromForm(form), result)
       setReport(merged)
+      setRegions(result.regions)
       if (Object.keys(merged.patch).length > 0) {
         const snapshot = photoUndoSnapshot(form, merged.patch, photoFields)
         onApply(merged.patch, dimensionPhotoNotes(merged.lines))
@@ -128,7 +133,8 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
           <legend>Tamanho da célula da grade</legend>
           <p id="celula-dica" className="hint">
             A grade da fachada usa esta célula. O padrão é 5 cm. Trocar a célula ou uma medida do formulário refaz a
-            grade. A profundidade não entra aqui. O Gemini ainda não preenche as células.
+            grade e encaixa de novo as faixas da última foto. A profundidade não entra aqui. A grade não vira gaveta
+            no formulário.
           </p>
           <div className="choices" role="radiogroup" aria-describedby="celula-dica">
             {CELL_OPTIONS.map((option) => {
@@ -151,13 +157,13 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
             })}
           </div>
         </fieldset>
-        {grid.ok ? (
-          <FrontGridView grid={grid.grid} />
-        ) : (
+        {grid.ok && placed ? (
+          <FrontGridView grid={grid.grid} placed={placed} />
+        ) : !grid.ok ? (
           <p className="callout" role="status">
             <span className="badge">Nota</span> {grid.message}
           </p>
-        )}
+        ) : null}
         <div className="field file-field">
           <label htmlFor="foto" className="btn btn-secondary">
             Escolher uma imagem
