@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react"
 import { formatMm, formatNumber } from "../domain/format"
 import type { FurnitureProject } from "../domain/types"
 
@@ -13,11 +14,19 @@ export function Schematic({ project }: Props) {
   const thickness = input.thicknessMm
   const plinth = derived.plinthHeightMm
   const gap = input.drawerGapMm
-  const pad = 120
+  const outerWidth = Math.max(width, derived.topWidthMm)
+  const outerDepth = Math.max(depth, derived.topDepthMm)
+  const labelSize = Math.max(48, Math.round(Math.max(outerWidth, outerDepth, height) / 18))
+  const padTop = labelSize + 28
+  const padBottom = labelSize * (derived.topSitsOnCarcass ? 3.4 : 2.2) + 36
+  const padX = labelSize * 4.2
+  const bodyShift = (outerWidth - width) / 2
+  const frontStick = derived.topSitsOnCarcass ? derived.topOverhangMm : 0
+  const drawStyle = { "--draw-size": `${labelSize}px` } as CSSProperties
 
   const fronts = Array.from({ length: input.columnCount }, (_, column) =>
     Array.from({ length: input.drawerCount }, (_, fromBottom) => {
-      const bottom = plinth + thickness + gap + fromBottom * (derived.frontHeightMm + gap)
+      const bottom = derived.feetHeightMm + plinth + thickness + gap + fromBottom * (derived.frontHeightMm + gap)
       const rowFromTop = input.drawerCount - fromBottom
       return {
         column,
@@ -32,28 +41,52 @@ export function Schematic({ project }: Props) {
     input.columnCount === 1
       ? `${input.drawerCount} frentes em 1 coluna`
       : `${derived.totalDrawerCount} frentes em 2 colunas, ${input.drawerCount} por coluna, com divisória no centro`
-  const frontLabel = `Fachada do gaveteiro, ${formatMm(width)} por ${formatMm(height)}. ${columnSentence}, embutidas com folga de ${formatMm(gap)}.`
-  const sideLabel = `Corte lateral. Profundidade externa ${formatMm(depth)}, gaveta com ${formatMm(derived.boxDepthMm)} e folga atrás de ${formatMm(derived.rearClearanceMm)}.${input.columnCount === 2 ? " As duas colunas têm a mesma profundidade." : ""}`
+  const styleSentence = [
+    derived.feetHeightMm > 0 ? `${formatMm(derived.feetHeightMm)} de pés retos` : "",
+    derived.topSitsOnCarcass ? `tampo com sobra de ${formatMm(derived.topOverhangMm)}` : "",
+    derived.frameHeightMm > 0 ? "moldura reta" : "",
+  ]
+    .filter(Boolean)
+    .join(", ")
+  const frontLabel = `Fachada do gaveteiro, ${formatMm(width)} por ${formatMm(height)}. ${columnSentence}, embutidas com folga de ${formatMm(gap)}.${styleSentence ? ` ${styleSentence}.` : ""}`
+  const sideLabel = `Corte lateral. Profundidade externa ${formatMm(depth)}, gaveta com ${formatMm(derived.boxDepthMm)} e folga atrás de ${formatMm(derived.rearClearanceMm)}.${input.columnCount === 2 ? " As duas colunas têm a mesma profundidade." : ""}${derived.topSitsOnCarcass ? ` O tampo sobra ${formatMm(derived.topOverhangMm)} na frente.` : ""}`
 
   return (
     <div className="schematic">
       <figure>
-        <svg viewBox={`0 0 ${width + pad * 2} ${height + pad * 2}`} role="img" aria-label={frontLabel}>
-          <FurnitureFront project={project} pad={pad} fronts={fronts} />
-          <DrawingFrame width={width} height={height} pad={pad} />
+        <svg
+          viewBox={`0 0 ${outerWidth + padX * 2} ${padTop + height + padBottom}`}
+          role="img"
+          aria-label={frontLabel}
+          style={drawStyle}
+        >
+          <FurnitureFront project={project} padTop={padTop} padX={padX} shift={bodyShift} labelSize={labelSize} fronts={fronts} />
+          <DrawingFrame width={width} height={height} x={padX + bodyShift} y={padTop} stroke={Math.max(8, labelSize / 8)} />
           <Dimension
-            x1={pad}
-            y1={pad + height + 36}
-            x2={pad + width}
-            y2={pad + height + 36}
+            x1={padX + bodyShift}
+            y1={padTop + height + labelSize * 1.35}
+            x2={padX + bodyShift + width}
+            y2={padTop + height + labelSize * 1.35}
             label={formatMm(width)}
+            labelSize={labelSize}
           />
+          {derived.topSitsOnCarcass ? (
+            <Dimension
+              x1={padX + (outerWidth - derived.topWidthMm) / 2}
+              y1={padTop + height + labelSize * 2.55}
+              x2={padX + (outerWidth - derived.topWidthMm) / 2 + derived.topWidthMm}
+              y2={padTop + height + labelSize * 2.55}
+              label={`tampo ${formatMm(derived.topWidthMm)}`}
+              labelSize={labelSize}
+            />
+          ) : null}
           <Dimension
-            x1={pad - 48}
-            y1={pad + height}
-            x2={pad - 48}
-            y2={pad}
+            x1={padX - labelSize}
+            y1={padTop + height}
+            x2={padX - labelSize}
+            y2={padTop}
             label={formatMm(height)}
+            labelSize={labelSize}
             vertical
           />
         </svg>
@@ -64,16 +97,32 @@ export function Schematic({ project }: Props) {
         </figcaption>
       </figure>
       <figure>
-        <svg viewBox={`0 0 ${depth + pad * 2} ${height + pad * 2}`} role="img" aria-label={sideLabel}>
-          <FurnitureSide project={project} pad={pad} />
-          <DrawingFrame width={depth} height={height} pad={pad} />
+        <svg
+          viewBox={`0 0 ${outerDepth + padX * 2} ${padTop + height + padBottom}`}
+          role="img"
+          aria-label={sideLabel}
+          style={drawStyle}
+        >
+          <FurnitureSide project={project} padTop={padTop} padX={padX} frontStick={frontStick} labelSize={labelSize} />
+          <DrawingFrame width={depth} height={height} x={padX + frontStick} y={padTop} stroke={Math.max(8, labelSize / 8)} />
           <Dimension
-            x1={pad}
-            y1={pad + height + 36}
-            x2={pad + depth}
-            y2={pad + height + 36}
+            x1={padX + frontStick}
+            y1={padTop + height + labelSize * 1.35}
+            x2={padX + frontStick + depth}
+            y2={padTop + height + labelSize * 1.35}
             label={formatMm(depth)}
+            labelSize={labelSize}
           />
+          {derived.topSitsOnCarcass ? (
+            <Dimension
+              x1={padX}
+              y1={padTop + height + labelSize * 2.55}
+              x2={padX + derived.topDepthMm}
+              y2={padTop + height + labelSize * 2.55}
+              label={`tampo ${formatMm(derived.topDepthMm)}`}
+              labelSize={labelSize}
+            />
+          ) : null}
         </svg>
         <figcaption>
           Corte lateral. Frente à esquerda, painel traseiro à direita. Todas as gavetas têm a mesma profundidade.
@@ -93,6 +142,30 @@ export function Schematic({ project }: Props) {
         <Measure term="Frente de cada gaveta" value={`${formatMm(derived.frontWidthMm)} × ${formatMm(derived.frontHeightMm)}`} />
         <Measure term="Caixa da gaveta" value={`${formatMm(derived.boxOuterWidthMm)} × ${formatMm(derived.boxHeightMm)} × ${formatMm(derived.boxDepthMm)}`} />
         <Measure term="Folga atrás" value={formatMm(derived.rearClearanceMm)} />
+        <Measure
+          term="Pés"
+          value={
+            derived.feetHeightMm > 0
+              ? `4 pés retos, ${formatMm(derived.feetHeightMm)} de altura, seção ${formatMm(derived.feetSectionMm)}`
+              : "Sem pés. O corpo desce até o piso ou até o roda-pé."
+          }
+        />
+        <Measure
+          term="Tampo"
+          value={
+            derived.topSitsOnCarcass
+              ? `${formatMm(derived.topWidthMm)} × ${formatMm(derived.topDepthMm)}, sobra ${formatMm(derived.topOverhangMm)}`
+              : "Entre as laterais, sem sobra"
+          }
+        />
+        <Measure
+          term="Moldura"
+          value={
+            derived.frameHeightMm > 0
+              ? `${derived.hasBaseFrame && derived.hasTopFrame ? "Base e tampo" : derived.hasBaseFrame ? "Base" : "Tampo"}, face ${formatMm(derived.frameHeightMm)}`
+              : "Sem moldura"
+          }
+        />
       </dl>
       <h3>
         Centro da corrediça, a partir do piso
@@ -118,46 +191,123 @@ function Measure({ term, value }: { term: string; value: string }) {
   )
 }
 
-function DrawingFrame({ width, height, pad }: { width: number; height: number; pad: number }) {
-  return <rect x={pad} y={pad} width={width} height={height} className="draw-outer" fill="none" stroke="#161616" strokeWidth={4} />
+function DrawingFrame({ width, height, x, y, stroke }: { width: number; height: number; x: number; y: number; stroke: number }) {
+  return <rect x={x} y={y} width={width} height={height} className="draw-outer" fill="none" stroke="#161616" strokeWidth={stroke} />
 }
 
 function FurnitureFront({
   project,
-  pad,
+  padTop,
+  padX,
+  shift,
+  labelSize,
   fronts,
 }: {
   project: FurnitureProject
-  pad: number
+  padTop: number
+  padX: number
+  shift: number
+  labelSize: number
   fronts: Array<{ column: number; bottom: number; label: string; columnLabel: string }>
 }) {
   const { input, derived } = project
-  const y = (fromFloor: number, size = 0) => pad + input.heightMm - fromFloor - size
+  const y = (fromFloor: number, size = 0) => padTop + input.heightMm - fromFloor - size
   const thickness = input.thicknessMm
   const columnInner = derived.columnInnerWidthMm
+  const x = padX + shift
+  const sideTop = derived.feetHeightMm + derived.sideHeightMm
   return (
     <g>
       <HatchDefs prefix="front" />
-      <rect x={pad} y={y(input.heightMm)} width={thickness} height={input.heightMm} fill="url(#front-vert)" />
+      {derived.topSitsOnCarcass ? (
+        <g>
+          <rect
+            x={padX + (Math.max(input.widthMm, derived.topWidthMm) - derived.topWidthMm) / 2}
+            y={y(input.heightMm)}
+            width={derived.topWidthMm}
+            height={thickness}
+            fill="url(#front-horiz)"
+          />
+          <text x={x - 8} y={y(input.heightMm) + thickness / 2} textAnchor="end" dominantBaseline="middle" className="draw-label">
+            tampo
+          </text>
+        </g>
+      ) : (
+        <rect x={x + thickness} y={y(input.heightMm)} width={derived.innerWidthMm} height={thickness} fill="url(#front-horiz)" />
+      )}
+      <rect x={x} y={y(sideTop)} width={thickness} height={derived.sideHeightMm} fill="url(#front-vert)" />
       <rect
-        x={pad + input.widthMm - thickness}
-        y={y(input.heightMm)}
+        x={x + input.widthMm - thickness}
+        y={y(sideTop)}
         width={thickness}
-        height={input.heightMm}
+        height={derived.sideHeightMm}
         fill="url(#front-vert)"
       />
-      <rect x={pad + thickness} y={y(input.heightMm)} width={derived.innerWidthMm} height={thickness} fill="url(#front-horiz)" />
       <rect
-        x={pad + thickness}
-        y={y(derived.plinthHeightMm + thickness)}
+        x={x + thickness}
+        y={y(derived.feetHeightMm + derived.plinthHeightMm + thickness)}
         width={derived.innerWidthMm}
         height={thickness}
         fill="url(#front-horiz)"
       />
+      {derived.feetHeightMm > 0 ? (
+        <g>
+          <rect x={x} y={y(derived.feetHeightMm)} width={derived.feetSectionMm} height={derived.feetHeightMm} fill="url(#front-grid)" />
+          <rect
+            x={x + input.widthMm - derived.feetSectionMm}
+            y={y(derived.feetHeightMm)}
+            width={derived.feetSectionMm}
+            height={derived.feetHeightMm}
+            fill="url(#front-grid)"
+          />
+          <text x={x - 8} y={y(derived.feetHeightMm / 2)} textAnchor="end" dominantBaseline="middle" className="draw-label">
+            pé
+          </text>
+        </g>
+      ) : null}
+      {derived.hasBaseFrame ? (
+        <g>
+          <rect
+            x={x - thickness}
+            y={y(derived.feetHeightMm + derived.frameHeightMm)}
+            width={input.widthMm + 2 * thickness}
+            height={derived.frameHeightMm}
+            fill="none"
+            stroke="#161616"
+            strokeWidth={4}
+          />
+          <text
+            x={x + input.widthMm + thickness + 12}
+            y={y(derived.feetHeightMm + derived.frameHeightMm / 2)}
+            textAnchor="start"
+            dominantBaseline="middle"
+            className="draw-label"
+          >
+            moldura
+          </text>
+        </g>
+      ) : null}
+      {derived.hasTopFrame ? (
+        <g>
+          <rect
+            x={x - thickness}
+            y={y(sideTop, derived.frameHeightMm)}
+            width={input.widthMm + 2 * thickness}
+            height={derived.frameHeightMm}
+            fill="none"
+            stroke="#161616"
+            strokeWidth={4}
+            strokeDasharray="10 6"
+          />
+          <text x={x - thickness - 8} y={y(sideTop, derived.frameHeightMm / 2)} textAnchor="end" dominantBaseline="middle" className="draw-label">
+            moldura
+          </text>
+        </g>
+      ) : null}
       {derived.plinthHeightMm > 0 ? (
         <rect
-          x={pad + thickness}
-          y={y(derived.plinthHeightMm)}
+          x={x + thickness}
+          y={y(derived.feetHeightMm + derived.plinthHeightMm)}
           width={derived.innerWidthMm}
           height={derived.plinthHeightMm}
           fill="url(#front-dots)"
@@ -166,15 +316,15 @@ function FurnitureFront({
       {input.columnCount === 2 ? (
         <g>
           <rect
-            x={pad + thickness + columnInner}
-            y={y(derived.plinthHeightMm + thickness, derived.openingHeightMm)}
+            x={x + thickness + columnInner}
+            y={y(derived.feetHeightMm + derived.plinthHeightMm + thickness, derived.openingHeightMm)}
             width={thickness}
             height={derived.openingHeightMm}
             fill="url(#front-cross)"
           />
           <text
-            x={pad + thickness + columnInner + thickness / 2}
-            y={pad - 36}
+            x={x + thickness + columnInner + thickness / 2}
+            y={padTop - labelSize * 0.35}
             textAnchor="middle"
             className="draw-label"
           >
@@ -183,7 +333,7 @@ function FurnitureFront({
         </g>
       ) : null}
       {fronts.map((front) => {
-        const left = pad + thickness + front.column * (columnInner + thickness) + input.drawerGapMm
+        const left = x + thickness + front.column * (columnInner + thickness) + input.drawerGapMm
         const center = left + derived.frontWidthMm / 2
         const top = y(front.bottom, derived.frontHeightMm)
         return (
@@ -195,8 +345,15 @@ function FurnitureFront({
               height={derived.frontHeightMm}
               fill="url(#front-diag)"
             />
-            <text x={center} y={top + derived.frontHeightMm / 2} textAnchor="middle" dominantBaseline="middle" className="draw-label">
-              {input.columnCount === 2 ? `${front.columnLabel}, ${front.label}` : front.label}
+            <text x={center} y={top + derived.frontHeightMm / 2} textAnchor="middle" className="draw-label">
+              {input.columnCount === 2 ? (
+                <>
+                  <tspan x={center} dy="-0.55em">{front.columnLabel}</tspan>
+                  <tspan x={center} dy="1.15em">{front.label}</tspan>
+                </>
+              ) : (
+                <tspan dominantBaseline="middle">{front.label}</tspan>
+              )}
             </text>
           </g>
         )
@@ -205,42 +362,91 @@ function FurnitureFront({
   )
 }
 
-function FurnitureSide({ project, pad }: { project: FurnitureProject; pad: number }) {
+function FurnitureSide({
+  project,
+  padTop,
+  padX,
+  frontStick,
+  labelSize,
+}: {
+  project: FurnitureProject
+  padTop: number
+  padX: number
+  frontStick: number
+  labelSize: number
+}) {
   const { input, derived } = project
-  const y = (fromFloor: number, size = 0) => pad + input.heightMm - fromFloor - size
+  const y = (fromFloor: number, size = 0) => padTop + input.heightMm - fromFloor - size
   const boxHeight = derived.boxHeightMm
+  const x = padX + frontStick
+  const sideTop = derived.feetHeightMm + derived.sideHeightMm
   return (
     <g>
       <HatchDefs prefix="side" />
+      {derived.topSitsOnCarcass ? (
+        <rect x={padX} y={y(input.heightMm)} width={derived.topDepthMm} height={input.thicknessMm} fill="url(#side-horiz)" />
+      ) : (
+        <rect x={x} y={y(input.heightMm)} width={derived.sideDepthMm} height={input.thicknessMm} fill="url(#side-horiz)" />
+      )}
       <rect
-        x={pad + derived.sideDepthMm}
-        y={y(derived.plinthHeightMm, derived.backHeightMm)}
+        x={x + derived.sideDepthMm}
+        y={y(derived.feetHeightMm + derived.plinthHeightMm, derived.backHeightMm)}
         width={input.backThicknessMm}
         height={derived.backHeightMm}
         fill="url(#side-dots)"
       />
-      <rect x={pad} y={y(input.heightMm)} width={derived.sideDepthMm} height={input.thicknessMm} fill="url(#side-horiz)" />
       <rect
-        x={pad}
-        y={y(derived.plinthHeightMm + input.thicknessMm)}
+        x={x}
+        y={y(derived.feetHeightMm + derived.plinthHeightMm + input.thicknessMm)}
         width={derived.sideDepthMm}
         height={input.thicknessMm}
         fill="url(#side-horiz)"
       />
+      {derived.feetHeightMm > 0 ? (
+        <g>
+          <rect x={x} y={y(derived.feetHeightMm)} width={derived.feetSectionMm} height={derived.feetHeightMm} fill="url(#side-grid)" />
+          <text x={x - labelSize * 0.15} y={y(derived.feetHeightMm / 2)} textAnchor="end" dominantBaseline="middle" className="draw-label">
+            pé
+          </text>
+        </g>
+      ) : null}
+      {derived.hasBaseFrame ? (
+        <rect
+          x={x - input.thicknessMm}
+          y={y(derived.feetHeightMm + derived.frameHeightMm)}
+          width={input.thicknessMm}
+          height={derived.frameHeightMm}
+          fill="none"
+          stroke="#161616"
+          strokeWidth={4}
+        />
+      ) : null}
+      {derived.hasTopFrame ? (
+        <rect
+          x={x - input.thicknessMm}
+          y={y(sideTop, derived.frameHeightMm)}
+          width={input.thicknessMm}
+          height={derived.frameHeightMm}
+          fill="none"
+          stroke="#161616"
+          strokeWidth={4}
+          strokeDasharray="10 6"
+        />
+      ) : null}
       {derived.slideCenterFromFloorMm.map((center, index) => {
         const boxBottom = center - boxHeight / 2
         const frontBottom = boxBottom - (derived.frontHeightMm - boxHeight) / 2
         return (
           <g key={center}>
             <rect
-              x={pad}
+              x={x}
               y={y(frontBottom, derived.frontHeightMm)}
               width={input.thicknessMm}
               height={derived.frontHeightMm}
               fill="url(#side-diag)"
             />
             <rect
-              x={pad + input.thicknessMm}
+              x={x + input.thicknessMm}
               y={y(boxBottom, boxHeight)}
               width={derived.boxDepthMm}
               height={boxHeight}
@@ -248,7 +454,7 @@ function FurnitureSide({ project, pad }: { project: FurnitureProject; pad: numbe
               className="draw-box"
             />
             <text
-              x={pad + input.thicknessMm + 12}
+              x={x + input.thicknessMm + 12}
               y={y(boxBottom, boxHeight) + boxHeight / 2}
               dominantBaseline="middle"
               className="draw-label draw-label-start"
@@ -285,6 +491,10 @@ function HatchDefs({ prefix }: { prefix: string }) {
         <rect width="14" height="14" fill="#fbf7ef" />
         <path d="M0,0 L14,14 M14,0 L0,14" stroke="#161616" strokeWidth="1.4" />
       </pattern>
+      <pattern id={`${prefix}-grid`} patternUnits="userSpaceOnUse" width="16" height="16">
+        <rect width="16" height="16" fill="#fbf7ef" />
+        <path d="M8,0 V16 M0,8 H16" stroke="#161616" strokeWidth="1.4" />
+      </pattern>
     </defs>
   )
 }
@@ -295,6 +505,7 @@ function Dimension({
   x2,
   y2,
   label,
+  labelSize,
   vertical = false,
 }: {
   x1: number
@@ -302,19 +513,18 @@ function Dimension({
   x2: number
   y2: number
   label: string
+  labelSize: number
   vertical?: boolean
 }) {
   const midX = (x1 + x2) / 2
   const midY = (y1 + y2) / 2
+  const gap = labelSize * 0.55
+  const textX = vertical ? midX - gap : midX
+  const textY = vertical ? midY : midY - gap
   return (
     <g className="draw-dim">
       <line x1={x1} y1={y1} x2={x2} y2={y2} />
-      <text
-        x={vertical ? midX - 8 : midX}
-        y={vertical ? midY : midY - 10}
-        textAnchor="middle"
-        transform={vertical ? `rotate(-90 ${midX - 8} ${midY})` : undefined}
-      >
+      <text x={textX} y={textY} textAnchor="middle" transform={vertical ? `rotate(-90 ${textX} ${textY})` : undefined}>
         {label}
       </text>
     </g>

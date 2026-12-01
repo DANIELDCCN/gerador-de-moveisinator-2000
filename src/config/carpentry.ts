@@ -86,6 +86,17 @@ export interface CarpentryConfig {
   maxDrawerGapMm: number
   maxSlideClearancePerSideMm: number
   maxSheetMarginMm: number
+  /** Altura inicial dos pés quando a opção está ligada. O corpo fica acima. */
+  defaultFeetHeightMm: number
+  /** Lado da seção quadrada do pé reto que substitui um pé curvo. */
+  defaultFeetSectionMm: number
+  /** Sobra usada quando a foto mostra tampo maior que o corpo e não há milímetro. */
+  defaultTopOverhangMm: number
+  /** Altura da face da moldura reta. */
+  defaultFrameHeightMm: number
+  maxFeetMm: number
+  maxTopOverhangMm: number
+  maxFrameMm: number
 }
 
 export const CARPENTRY: CarpentryConfig = {
@@ -317,6 +328,28 @@ export const CARPENTRY: CarpentryConfig = {
   maxDrawerGapMm: 12,
   maxSlideClearancePerSideMm: 30,
   maxSheetMarginMm: 40,
+
+  // Altura que o formulário oferece ao marcar pés levantados.
+  // [CONFIRMAR]
+  defaultFeetHeightMm: 120,
+
+  // Pé reto, de seção quadrada, no lugar de um pé curvo. Sem entalhe.
+  // [CONFIRMAR]
+  defaultFeetSectionMm: 45,
+
+  // Sobra na frente e em cada lateral quando o tampo é maior que o corpo.
+  // [CONFIRMAR]
+  defaultTopOverhangMm: 20,
+
+  // Altura da face de uma moldura reta, na base ou sob o tampo.
+  // [CONFIRMAR]
+  defaultFrameHeightMm: 40,
+
+  // Limites do formulário para pés, sobra e moldura.
+  // [CONFIRMAR]
+  maxFeetMm: 400,
+  maxTopOverhangMm: 80,
+  maxFrameMm: 120,
 }
 
 export interface ReferenceEntry {
@@ -590,6 +623,30 @@ export function referenceCatalog(config: CarpentryConfig = CARPENTRY): Reference
       label: "Limites aceitos no formulário",
       value: `Altura ${config.minHeightMm}–${config.maxHeightMm} mm, largura ${config.minWidthMm}–${config.maxWidthMm} mm, profundidade ${config.minDepthMm}–${config.maxDepthMm} mm, ${config.minDrawers}–${config.maxDrawers} gavetas`,
       why: "Fora disso o plano para e explica o erro. [CONFIRMAR]",
+    },
+    {
+      id: "defaultFeetHeightMm",
+      label: "Altura inicial dos pés",
+      value: mm(config.defaultFeetHeightMm),
+      why: "Valor que o formulário oferece ao marcar pés. O corpo fica acima, sem roda-pé. [CONFIRMAR]",
+    },
+    {
+      id: "defaultFeetSectionMm",
+      label: "Seção do pé reto",
+      value: mm(config.defaultFeetSectionMm),
+      why: "Quadrado equivalente a um pé curvo. Sem entalhe, sem tupia e sem curva. [CONFIRMAR]",
+    },
+    {
+      id: "defaultTopOverhangMm",
+      label: "Sobra inicial do tampo",
+      value: mm(config.defaultTopOverhangMm),
+      why: "Entra na frente e em cada lateral quando a foto mostra tampo maior e não traz milímetro. [CONFIRMAR]",
+    },
+    {
+      id: "defaultFrameHeightMm",
+      label: "Altura da face da moldura",
+      value: mm(config.defaultFrameHeightMm),
+      why: "Moldura reta na base, sob o tampo, ou nas duas. [CONFIRMAR]",
     },
   ]
 }

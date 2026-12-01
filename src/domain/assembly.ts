@@ -34,7 +34,17 @@ export function buildSteps(
     hardware: ["Fita de borda", "Ferro ou coladeira"],
   })
 
-  if (input.plinthEnabled) {
+  if (derived.feetHeightMm > 0) {
+    steps.push({
+      id: "feet",
+      title: "Fixar os quatro pés retos",
+      body: `Cada pé mede ${formatMm(derived.feetHeightMm)} de altura e ${formatMm(derived.feetSectionMm)} × ${formatMm(derived.feetSectionMm)} de seção. É o equivalente reto de um pé curvo: sem entalhe, sem tupia e sem curva. Parafuse um em cada canto, por baixo da base. O corpo fica todo acima deles. Não há roda-pé.`,
+      pieces: ["PE1", "PE2", "PE3", "PE4", "BS"],
+      hardware: [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
+    })
+  }
+
+  if (derived.plinthActive) {
     steps.push({
       id: "plinth",
       title: "Montar o roda-pé",
@@ -47,9 +57,11 @@ export function buildSteps(
   steps.push({
     id: "bottom",
     title: "Fixar a base nas laterais",
-    body: input.plinthEnabled
+    body: derived.plinthActive
       ? `Apoie a base sobre o roda-pé, entre as laterais. A face de baixo da base fica a ${formatMm(derived.plinthHeightMm)} do piso. Parafuse pela face externa da lateral, no canto da base. Esquadreje antes de apertar tudo.`
-      : "Encaixe a base entre as laterais, rente ao piso da caixa. Parafuse pela face externa da lateral. Esquadreje antes de apertar tudo.",
+      : derived.feetHeightMm > 0
+        ? `Encaixe a base entre as laterais. A face de baixo dela fica a ${formatMm(derived.feetHeightMm)} do piso, que é o topo dos pés. Parafuse pela face externa da lateral. Esquadreje antes de apertar tudo.`
+        : "Encaixe a base entre as laterais, rente ao piso da caixa. Parafuse pela face externa da lateral. Esquadreje antes de apertar tudo.",
     pieces: ["L1", "L2", "BS"],
     hardware:
       config.cornerFastener === "minifix"
@@ -70,13 +82,30 @@ export function buildSteps(
   steps.push({
     id: "top",
     title: "Fixar o tampo",
-    body: "O tampo entra entre as laterais, com a face de cima alinhada ao topo delas. A borda da frente fica alinhada à frente das laterais. Use o mesmo tipo de fixação da base.",
+    body: derived.topSitsOnCarcass
+      ? `O tampo apoia em cima das laterais, não entre elas. Ele mede ${formatMm(derived.topWidthMm)} × ${formatMm(derived.topDepthMm)} e sobra ${formatMm(derived.topOverhangMm)} na frente e em cada lateral. O fundo do tampo alinha com o fundo do corpo. A face de cima é o topo do móvel.`
+      : "O tampo entra entre as laterais, com a face de cima alinhada ao topo delas. A borda da frente fica alinhada à frente das laterais. Use o mesmo tipo de fixação da base.",
     pieces: ["L1", "L2", "TP"],
     hardware:
       config.cornerFastener === "minifix"
         ? ["Minifix", "Cavilha", "Cola PVA"]
         : [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
   })
+
+  if (derived.hasBaseFrame || derived.hasTopFrame) {
+    const where = derived.hasBaseFrame && derived.hasTopFrame ? "na base e no tampo" : derived.hasBaseFrame ? "na base" : "no tampo"
+    const pieces = [
+      ...(derived.hasBaseFrame ? ["MBF", "MBL1", "MBL2"] : []),
+      ...(derived.hasTopFrame ? ["MTF", "MTL1", "MTL2"] : []),
+    ]
+    steps.push({
+      id: "frame",
+      title: `Pregar a moldura ${where}`,
+      body: `A moldura é reta, de topo, sem entalhe. A face tem ${formatMm(derived.frameHeightMm)} e a espessura sai do corpo. A frontal cobre as pontas das laterais. ${derived.hasBaseFrame ? "A da base fica na parte de baixo do corpo, acima dos pés se houver." : ""} ${derived.hasTopFrame ? "A do tampo fica na face do corpo, logo abaixo do tampo." : ""}`,
+      pieces,
+      hardware: [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
+    })
+  }
 
   steps.push({
     id: "back",

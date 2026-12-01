@@ -1,7 +1,9 @@
 import type { CarpentryConfig } from "../config/carpentry"
 import { CARPENTRY } from "../config/carpentry"
+import { NO_BANDS, edgeBandLength } from "./edges"
 import { formatMm, formatNumber, materialName } from "./format"
-import type { CutGroup, CutPart, DerivedDimensions, FieldError, GaveteiroInput } from "./types"
+import { isMaterialId, materialIsSheet, materialOption, type MaterialId } from "./materials"
+import type { CutGroup, CutPart, DerivedDimensions, EdgeBands, FieldError, FrameKind, GaveteiroInput } from "./types"
 
 function between(value: number, min: number, max: number): boolean {
   return Number.isFinite(value) && value >= min && value <= max
@@ -18,8 +20,15 @@ function chooseSlide(
   return Math.max(...fits)
 }
 
+const FRAME_KINDS: readonly FrameKind[] = ["nenhuma", "base", "tampo", "ambas"]
+
 export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = CARPENTRY): DerivedDimensions {
-  const plinthHeightMm = input.plinthEnabled ? input.plinthHeightMm : 0
+  const feetHeightMm = input.feetEnabled ? input.feetHeightMm : 0
+  const plinthActive = !input.feetEnabled && input.plinthEnabled
+  const plinthHeightMm = plinthActive ? input.plinthHeightMm : 0
+  const topOverhangMm = input.topOverhangMm > 0 ? input.topOverhangMm : 0
+  const topSitsOnCarcass = topOverhangMm > 0
+  const sideHeightMm = input.heightMm - feetHeightMm - (topSitsOnCarcass ? input.thicknessMm : 0)
   const sideDepthMm = input.depthMm - input.backThicknessMm
   const innerWidthMm = input.widthMm - 2 * input.thicknessMm
   const columnCount = input.columnCount === 2 ? 2 : 1
@@ -27,7 +36,9 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
   const columnInnerWidthMm =
     dividerCount > 0 ? (innerWidthMm - dividerCount * input.thicknessMm) / columnCount : innerWidthMm
   const totalDrawerCount = input.drawerCount * columnCount
-  const openingHeightMm = input.heightMm - plinthHeightMm - 2 * input.thicknessMm
+  const openingHeightMm = topSitsOnCarcass
+    ? sideHeightMm - plinthHeightMm - input.thicknessMm
+    : sideHeightMm - plinthHeightMm - 2 * input.thicknessMm
   const openingDepthMm = sideDepthMm
   const gapCount = input.drawerCount + 1
   const frontHeightMm =
@@ -49,10 +60,15 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
       .filter((length) => length > slideLengthMm + 0.001)
       .sort((a, b) => a - b)[0] ?? null
   const backWidthMm = input.widthMm
-  const backHeightMm = input.heightMm - plinthHeightMm
+  const backHeightMm = sideHeightMm - plinthHeightMm
   const plinthRailLengthMm = sideDepthMm - config.plinthSetbackMm - 2 * input.thicknessMm
+  const topWidthMm = topSitsOnCarcass ? input.widthMm + 2 * topOverhangMm : innerWidthMm
+  const topDepthMm = topSitsOnCarcass ? input.depthMm + topOverhangMm : sideDepthMm
+  const hasBaseFrame = input.frame === "base" || input.frame === "ambas"
+  const hasTopFrame = input.frame === "tampo" || input.frame === "ambas"
+  const frameHeightMm = hasBaseFrame || hasTopFrame ? input.frameHeightMm : 0
 
-  const openingBottom = plinthHeightMm + input.thicknessMm
+  const openingBottom = feetHeightMm + plinthHeightMm + input.thicknessMm
   const centersFromBottom: number[] = []
   for (let index = 0; index < input.drawerCount; index += 1) {
     const frontBottom = openingBottom + input.drawerGapMm + index * (frontHeightMm + input.drawerGapMm)
@@ -64,7 +80,9 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
   const calculations = [
     `Profundidade da lateral = profundidade externa − traseiro = ${formatMm(input.depthMm)} − ${formatMm(input.backThicknessMm)} = ${formatMm(sideDepthMm)}.`,
     `Largura interna = largura externa − 2 × espessura = ${formatMm(input.widthMm)} − 2 × ${formatMm(input.thicknessMm)} = ${formatMm(innerWidthMm)}.`,
-    `Altura do vão = altura externa − roda-pé − 2 × espessura = ${formatMm(input.heightMm)} − ${formatMm(plinthHeightMm)} − 2 × ${formatMm(input.thicknessMm)} = ${formatMm(openingHeightMm)}.`,
+    topSitsOnCarcass
+      ? `Altura do vão = altura da lateral − roda-pé − base = ${formatMm(sideHeightMm)} − ${formatMm(plinthHeightMm)} − ${formatMm(input.thicknessMm)} = ${formatMm(openingHeightMm)}. O tampo fica por cima das laterais.`
+      : `Altura do vão = altura externa − roda-pé − 2 × espessura = ${formatMm(input.heightMm)} − ${formatMm(plinthHeightMm)} − 2 × ${formatMm(input.thicknessMm)} = ${formatMm(openingHeightMm)}.`,
     `Altura da frente = (vão − ${gapCount} folgas de ${formatMm(input.drawerGapMm)}) ÷ ${input.drawerCount} gavetas por coluna = ${formatMm(frontHeightMm)}.`,
     columnCount > 1
       ? `Colunas = ${columnCount}. Largura de cada coluna = (largura interna − ${dividerCount} × espessura) ÷ ${columnCount} = (${formatMm(innerWidthMm)} − ${formatMm(dividerCount * input.thicknessMm)}) ÷ ${columnCount} = ${formatMm(columnInnerWidthMm)}.`
@@ -77,8 +95,24 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
       : `Largura externa da caixa da gaveta = largura interna − 2 × folga da corrediça = ${formatMm(innerWidthMm)} − 2 × ${formatMm(input.slideClearancePerSideMm)} = ${formatMm(boxOuterWidthMm)}.`,
     `Altura da caixa = frente − ${formatMm(config.drawerBoxHeightReductionMm)} = ${formatMm(boxHeightMm)}.`,
     `Corrediça máxima = vão em profundidade − frente − folga traseira = ${formatMm(openingDepthMm)} − ${formatMm(input.thicknessMm)} − ${formatMm(config.drawerRearGapMm)} = ${formatMm(maxSlideLengthMm)}. Escolhida: ${slideLabel}.`,
-    `Painel traseiro = largura externa × (altura − roda-pé) = ${formatMm(backWidthMm)} × ${formatMm(backHeightMm)}.`,
+    feetHeightMm === 0 && !topSitsOnCarcass
+      ? `Painel traseiro = largura externa × (altura − roda-pé) = ${formatMm(backWidthMm)} × ${formatMm(backHeightMm)}.`
+      : `Painel traseiro = largura do corpo × altura do corpo = ${formatMm(backWidthMm)} × ${formatMm(backHeightMm)}.`,
   ]
+  if (feetHeightMm > 0) {
+    calculations.push(
+      `Pés = ${formatMm(feetHeightMm)} de altura, seção ${formatMm(config.defaultFeetSectionMm)}. Lateral = altura externa − pés${topSitsOnCarcass ? " − tampo" : ""} = ${formatMm(sideHeightMm)}. Sem roda-pé.`,
+    )
+  }
+  if (topSitsOnCarcass) {
+    calculations.push(
+      `Tampo = corpo + sobra. Largura ${formatMm(input.widthMm)} + 2 × ${formatMm(topOverhangMm)} = ${formatMm(topWidthMm)}. Profundidade ${formatMm(input.depthMm)} + ${formatMm(topOverhangMm)} na frente = ${formatMm(topDepthMm)}.`,
+    )
+  }
+  if (frameHeightMm > 0) {
+    const where = hasBaseFrame && hasTopFrame ? "na base e no tampo" : hasBaseFrame ? "na base" : "no tampo"
+    calculations.push(`Moldura reta ${where}, face de ${formatMm(frameHeightMm)}. Sem entalhe.`)
+  }
 
   return {
     plinthHeightMm,
@@ -103,6 +137,17 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
     backWidthMm,
     backHeightMm,
     plinthRailLengthMm,
+    sideHeightMm,
+    feetHeightMm,
+    feetSectionMm: config.defaultFeetSectionMm,
+    plinthActive,
+    topOverhangMm,
+    topWidthMm,
+    topDepthMm,
+    topSitsOnCarcass,
+    hasBaseFrame,
+    hasTopFrame,
+    frameHeightMm,
     slideCenterFromFloorMm: centersFromBottom.reverse(),
     calculations,
   }
@@ -158,8 +203,29 @@ export function validateInput(input: GaveteiroInput, config: CarpentryConfig = C
       message: "O número de colunas precisa ser 1 ou 2.",
     })
   }
-  if (input.plinthEnabled) {
+  if (input.plinthEnabled && !input.feetEnabled) {
     pushRange(errors, "plinthHeightMm", "A altura do roda-pé", input.plinthHeightMm, config.minPlinthMm, config.maxPlinthMm)
+  }
+  if (input.feetEnabled) {
+    pushRange(errors, "feetHeightMm", "A altura dos pés", input.feetHeightMm, config.minPartMm, config.maxFeetMm)
+  }
+  pushRange(errors, "topOverhangMm", "A sobra do tampo", input.topOverhangMm, 0, config.maxTopOverhangMm)
+  if (!FRAME_KINDS.includes(input.frame)) {
+    errors.push({ field: "frame", message: "A moldura precisa ser nenhuma, base, tampo ou ambas." })
+  } else if (input.frame !== "nenhuma") {
+    pushRange(errors, "frameHeightMm", "A altura da moldura", input.frameHeightMm, config.minPartMm, config.maxFrameMm)
+  }
+  const materialFields: Array<[string, string, string | undefined]> = [
+    ["materialCarcass", "O material do corpo", input.materials?.carcass],
+    ["materialBack", "O material do fundo", input.materials?.back],
+    ["materialFronts", "O material das frentes", input.materials?.fronts],
+    ["materialDrawerBox", "O material das caixas", input.materials?.drawerBox],
+    ["materialFeet", "O material dos pés", input.materials?.feet],
+  ]
+  for (const [field, label, value] of materialFields) {
+    if (!value || !isMaterialId(value)) {
+      errors.push({ field, message: `${label} precisa ser MDF, madeira maciça, compensado ou metal.` })
+    }
   }
   if (input.slideLengthMm != null) {
     if (!Number.isFinite(input.slideLengthMm) || input.slideLengthMm < config.minPartMm) {
@@ -258,38 +324,38 @@ export function validateInput(input: GaveteiroInput, config: CarpentryConfig = C
       message: `O fundo da gaveta ficaria com ${formatMm(derived.boxInnerDepthMm)} de profundidade. Escolha uma corrediça mais comprida ou uma espessura menor.`,
     })
   }
-  if (input.plinthEnabled && derived.plinthRailLengthMm < config.minPartMm) {
+  if (input.feetEnabled && derived.sideHeightMm < config.minPartMm) {
+    errors.push({
+      field: "feetHeightMm",
+      message: `Depois dos pés, a lateral ficaria com ${formatMm(derived.sideHeightMm)}. Reduza a altura dos pés ou aumente a altura do móvel.`,
+    })
+  }
+  if (derived.plinthActive && derived.plinthRailLengthMm < config.minPartMm) {
     errors.push({
       field: "depthMm",
       message: `O travessão lateral do roda-pé ficaria com ${formatMm(derived.plinthRailLengthMm)}. Aumente a profundidade ou reduza o recuo do roda-pé em carpentry.ts.`,
     })
   }
 
-  const usableLength = input.sheetLengthMm - 2 * input.sheetMarginMm
-  const usableWidth = input.sheetWidthMm - 2 * input.sheetMarginMm
-  const bulky: Array<[string, number, number]> = [
-    ["A lateral", input.heightMm, derived.sideDepthMm],
-    ["O painel traseiro", derived.backWidthMm, derived.backHeightMm],
-    ["O tampo", derived.innerWidthMm, derived.sideDepthMm],
-  ]
-  if (input.columnCount === 2) {
-    bulky.push(["A divisória", derived.openingHeightMm, derived.sideDepthMm])
-  }
-  for (const [name, a, b] of bulky) {
-    const fits = (a <= usableLength && b <= usableWidth) || (b <= usableLength && a <= usableWidth)
-    if (!fits) {
-      errors.push({
-        field: "sheetLengthMm",
-        message: `${name} mede ${formatMm(a)} × ${formatMm(b)} e não cabe na área útil da chapa (${formatMm(usableLength)} × ${formatMm(usableWidth)}).`,
-      })
-    }
-  }
-
   return errors
 }
 
-function edgeOfSide(input: GaveteiroInput, derived: DerivedDimensions, config: CarpentryConfig): number {
-  return (config.bandSideFrontEdge ? input.heightMm : 0) + (config.bandSideTopEdge ? derived.sideDepthMm : 0)
+function partOf(
+  spec: Omit<CutPart, "edgeBandMm" | "material" | "cutFromSheet" | "joint"> & {
+    materialId: MaterialId
+  },
+): CutPart {
+  const option = materialOption(spec.materialId)
+  const bands = option.edgeBand ? spec.bands : NO_BANDS
+  const material = option.supply === "pronto" ? option.label : materialName(spec.thicknessMm, option.label)
+  return {
+    ...spec,
+    bands,
+    material,
+    edgeBandMm: edgeBandLength(spec.aMm, spec.bMm, bands),
+    cutFromSheet: materialIsSheet(spec.materialId),
+    joint: null,
+  }
 }
 
 export function buildParts(
@@ -297,150 +363,195 @@ export function buildParts(
   derived: DerivedDimensions,
   config: CarpentryConfig = CARPENTRY,
 ): CutPart[] {
-  const panel = materialName(input.thicknessMm)
-  const thin = materialName(input.backThicknessMm)
+  const carcass = input.materials.carcass
+  const back = input.materials.back
+  const fronts = input.materials.fronts
+  const drawerBox = input.materials.drawerBox
+  const feet = input.materials.feet
   const parts: CutPart[] = []
 
+  const sideBands: EdgeBands = {
+    a0: false,
+    a1: !derived.topSitsOnCarcass && config.bandSideTopEdge,
+    b0: config.bandSideFrontEdge,
+    b1: false,
+  }
+  const sideNote = derived.feetHeightMm > 0
+    ? `Corpo acima dos pés de ${formatMm(derived.feetHeightMm)}. A profundidade não inclui o painel traseiro.`
+    : "Peça inteira, do piso ao topo. A profundidade não inclui o painel traseiro."
+
   for (let index = 1; index <= 2; index += 1) {
-    parts.push({
-      id: `L${index}`,
-      name: "Lateral",
-      role: "side",
-      aMm: input.heightMm,
-      bMm: derived.sideDepthMm,
-      axisNote: "altura × profundidade",
-      thicknessMm: input.thicknessMm,
-      material: panel,
-      edgeBandMm: edgeOfSide(input, derived, config),
-      note: "Peça inteira, do piso ao topo. A profundidade não inclui o painel traseiro.",
-    })
+    parts.push(
+      partOf({
+        id: `L${index}`,
+        name: "Lateral",
+        role: "side",
+        aMm: derived.sideHeightMm,
+        bMm: derived.sideDepthMm,
+        axisNote: "altura × profundidade",
+        thicknessMm: input.thicknessMm,
+        materialId: carcass,
+        bands: sideBands,
+        note: sideNote,
+      }),
+    )
   }
 
-  parts.push({
-    id: "TP",
-    name: "Tampo",
-    role: "top",
-    aMm: derived.innerWidthMm,
-    bMm: derived.sideDepthMm,
-    axisNote: "largura × profundidade",
-    thicknessMm: input.thicknessMm,
-    material: panel,
-    edgeBandMm: config.bandTopFrontEdge ? derived.innerWidthMm : 0,
-    note: "Entra entre as laterais, face de cima alinhada ao topo delas.",
-  })
+  const topBands: EdgeBands = derived.topSitsOnCarcass
+    ? { a0: config.bandTopFrontEdge, a1: config.bandTopFrontEdge, b0: config.bandTopFrontEdge, b1: false }
+    : { a0: false, a1: false, b0: config.bandTopFrontEdge, b1: false }
+  parts.push(
+    partOf({
+      id: "TP",
+      name: "Tampo",
+      role: "top",
+      aMm: derived.topWidthMm,
+      bMm: derived.topDepthMm,
+      axisNote: "largura × profundidade",
+      thicknessMm: input.thicknessMm,
+      materialId: carcass,
+      bands: topBands,
+      note: derived.topSitsOnCarcass
+        ? `Por cima das laterais. Sobra ${formatMm(derived.topOverhangMm)} na frente e em cada lateral. O fundo alinha com o corpo.`
+        : "Entra entre as laterais, face de cima alinhada ao topo delas.",
+    }),
+  )
 
-  parts.push({
-    id: "BS",
-    name: "Base",
-    role: "bottom",
-    aMm: derived.innerWidthMm,
-    bMm: derived.sideDepthMm,
-    axisNote: "largura × profundidade",
-    thicknessMm: input.thicknessMm,
-    material: panel,
-    edgeBandMm: config.bandBottomFrontEdge ? derived.innerWidthMm : 0,
-    note: input.plinthEnabled
-      ? "Entra entre as laterais, apoiada no roda-pé."
-      : "Entra entre as laterais, no piso da caixa.",
-  })
+  parts.push(
+    partOf({
+      id: "BS",
+      name: "Base",
+      role: "bottom",
+      aMm: derived.innerWidthMm,
+      bMm: derived.sideDepthMm,
+      axisNote: "largura × profundidade",
+      thicknessMm: input.thicknessMm,
+      materialId: carcass,
+      bands: { a0: false, a1: false, b0: config.bandBottomFrontEdge, b1: false },
+      note: derived.plinthActive
+        ? "Entra entre as laterais, apoiada no roda-pé."
+        : derived.feetHeightMm > 0
+          ? "Entra entre as laterais. Os pés vão parafusados por baixo, nos cantos."
+          : "Entra entre as laterais, no piso da caixa.",
+    }),
+  )
 
-  parts.push({
-    id: "TR",
-    name: "Painel traseiro",
-    role: "back",
-    aMm: derived.backWidthMm,
-    bMm: derived.backHeightMm,
-    axisNote: "largura × altura",
-    thicknessMm: input.backThicknessMm,
-    material: thin,
-    edgeBandMm: 0,
-    note: "Pregado por trás, cobrindo as bordas traseiras das laterais, do tampo e da base.",
-  })
+  parts.push(
+    partOf({
+      id: "TR",
+      name: "Painel traseiro",
+      role: "back",
+      aMm: derived.backWidthMm,
+      bMm: derived.backHeightMm,
+      axisNote: "largura × altura",
+      thicknessMm: input.backThicknessMm,
+      materialId: back,
+      bands: NO_BANDS,
+      note: derived.topSitsOnCarcass
+        ? "Pregado por trás do corpo. O tampo, por cima, alinha o fundo com este painel."
+        : "Pregado por trás, cobrindo as bordas traseiras das laterais, do tampo e da base.",
+    }),
+  )
 
   if (input.columnCount === 2) {
-    parts.push({
-      id: "DV",
-      name: "Divisória",
-      role: "divider",
-      aMm: derived.openingHeightMm,
-      bMm: derived.sideDepthMm,
-      axisNote: "altura × profundidade",
-      thicknessMm: input.thicknessMm,
-      material: panel,
-      edgeBandMm: config.bandSideFrontEdge ? derived.openingHeightMm : 0,
-      note: "Reta, no centro, entre o tampo e a base. Separa as duas colunas. Sem entalhe.",
-    })
+    parts.push(
+      partOf({
+        id: "DV",
+        name: "Divisória",
+        role: "divider",
+        aMm: derived.openingHeightMm,
+        bMm: derived.sideDepthMm,
+        axisNote: "altura × profundidade",
+        thicknessMm: input.thicknessMm,
+        materialId: carcass,
+        bands: { a0: false, a1: false, b0: config.bandSideFrontEdge, b1: false },
+        note: "Reta, no centro, entre o tampo e a base. Separa as duas colunas. Sem entalhe.",
+      }),
+    )
   }
 
-  if (input.plinthEnabled) {
+  if (derived.plinthActive) {
+    const plinth = (id: string, name: string, role: CutPart["role"], aMm: number, note: string): CutPart =>
+      partOf({
+        id,
+        name,
+        role,
+        aMm,
+        bMm: derived.plinthHeightMm,
+        axisNote: role === "plinth-side" ? "profundidade × altura" : "largura × altura",
+        thicknessMm: input.thicknessMm,
+        materialId: carcass,
+        bands: NO_BANDS,
+        note,
+      })
     parts.push(
-      {
-        id: "PF",
-        name: "Roda-pé frontal",
-        role: "plinth-front",
-        aMm: derived.innerWidthMm,
-        bMm: derived.plinthHeightMm,
-        axisNote: "largura × altura",
-        thicknessMm: input.thicknessMm,
-        material: panel,
-        edgeBandMm: 0,
-        note: `Recuado ${formatMm(config.plinthSetbackMm)} em relação à frente. Sem fita.`,
-      },
-      {
-        id: "PT",
-        name: "Roda-pé traseiro",
-        role: "plinth-back",
-        aMm: derived.innerWidthMm,
-        bMm: derived.plinthHeightMm,
-        axisNote: "largura × altura",
-        thicknessMm: input.thicknessMm,
-        material: panel,
-        edgeBandMm: 0,
-        note: "Fecha o quadro do roda-pé no fundo da caixa.",
-      },
+      plinth("PF", "Roda-pé frontal", "plinth-front", derived.innerWidthMm, `Recuado ${formatMm(config.plinthSetbackMm)} em relação à frente. Sem fita.`),
+      plinth("PT", "Roda-pé traseiro", "plinth-back", derived.innerWidthMm, "Fecha o quadro do roda-pé no fundo da caixa."),
     )
     for (let index = 1; index <= 2; index += 1) {
-      parts.push({
-        id: `PL${index}`,
-        name: "Roda-pé lateral",
-        role: "plinth-side",
-        aMm: derived.plinthRailLengthMm,
-        bMm: derived.plinthHeightMm,
-        axisNote: "profundidade × altura",
-        thicknessMm: input.thicknessMm,
-        material: panel,
-        edgeBandMm: 0,
-        note: "Travessão entre o roda-pé frontal e o traseiro.",
-      })
+      parts.push(
+        plinth(`PL${index}`, "Roda-pé lateral", "plinth-side", derived.plinthRailLengthMm, "Travessão entre o roda-pé frontal e o traseiro."),
+      )
     }
   }
 
-  const frontBand = config.bandDrawerFrontPerimeter
-    ? 2 * (derived.frontWidthMm + derived.frontHeightMm)
-    : 0
+  if (derived.feetHeightMm > 0) {
+    for (let index = 1; index <= 4; index += 1) {
+      parts.push(
+        partOf({
+          id: `PE${index}`,
+          name: "Pé",
+          role: "foot",
+          aMm: derived.feetHeightMm,
+          bMm: derived.feetSectionMm,
+          axisNote: "altura × seção",
+          thicknessMm: derived.feetSectionMm,
+          materialId: feet,
+          bands: NO_BANDS,
+          note: `Pé reto, equivalente a um pé curvo. Seção ${formatMm(derived.feetSectionMm)} × ${formatMm(derived.feetSectionMm)}. Sem entalhe, sem tupia e sem curva. Um em cada canto, e o corpo fica acima.`,
+        }),
+      )
+    }
+  }
+
+  const frameNote = "Peça reta, de topo, sem entalhe e sem curva. A espessura é o quanto ela sai do corpo."
+  if (derived.hasBaseFrame) {
+    pushFrame(parts, "MB", "Moldura da base", derived, input, carcass, frameNote)
+  }
+  if (derived.hasTopFrame) {
+    pushFrame(parts, "MT", "Moldura do tampo", derived, input, carcass, `${frameNote} Vai na face do corpo, sob o tampo.`)
+  }
+
   const frontNote =
     input.columnCount === 2
       ? "Embutida no vão da coluna. F1 é a de cima da coluna da esquerda; a coluna da direita continua a numeração."
       : "Embutida no vão. F1 é a de cima."
-  for (let number = 1; number <= derived.totalDrawerCount; number += 1) {
-    parts.push({
-      id: `F${number}`,
-      name: "Frente de gaveta",
-      role: "drawer-front",
-      aMm: derived.frontWidthMm,
-      bMm: derived.frontHeightMm,
-      axisNote: "largura × altura",
-      thicknessMm: input.thicknessMm,
-      material: panel,
-      edgeBandMm: frontBand,
-      note: frontNote,
-    })
-  }
-
-  const sideBand = config.bandDrawerSideTopEdges ? derived.boxDepthMm : 0
+  const frontBands: EdgeBands = config.bandDrawerFrontPerimeter
+    ? { a0: true, a1: true, b0: true, b1: true }
+    : NO_BANDS
   for (let number = 1; number <= derived.totalDrawerCount; number += 1) {
     parts.push(
-      {
+      partOf({
+        id: `F${number}`,
+        name: "Frente de gaveta",
+        role: "drawer-front",
+        aMm: derived.frontWidthMm,
+        bMm: derived.frontHeightMm,
+        axisNote: "largura × altura",
+        thicknessMm: input.thicknessMm,
+        materialId: fronts,
+        bands: frontBands,
+        note: frontNote,
+      }),
+    )
+  }
+
+  const drawerSideBands: EdgeBands = config.bandDrawerSideTopEdges
+    ? { a0: false, a1: false, b0: true, b1: false }
+    : NO_BANDS
+  for (let number = 1; number <= derived.totalDrawerCount; number += 1) {
+    parts.push(
+      partOf({
         id: `G${number}E`,
         name: "Lateral de gaveta",
         role: "drawer-side",
@@ -448,11 +559,11 @@ export function buildParts(
         bMm: derived.boxHeightMm,
         axisNote: "profundidade × altura",
         thicknessMm: input.thicknessMm,
-        material: panel,
-        edgeBandMm: sideBand,
+        materialId: drawerBox,
+        bands: drawerSideBands,
         note: "Comprimento igual ao da corrediça. Duas por gaveta.",
-      },
-      {
+      }),
+      partOf({
         id: `G${number}D`,
         name: "Lateral de gaveta",
         role: "drawer-side",
@@ -460,11 +571,11 @@ export function buildParts(
         bMm: derived.boxHeightMm,
         axisNote: "profundidade × altura",
         thicknessMm: input.thicknessMm,
-        material: panel,
-        edgeBandMm: sideBand,
+        materialId: drawerBox,
+        bands: drawerSideBands,
         note: "Comprimento igual ao da corrediça. Duas por gaveta.",
-      },
-      {
+      }),
+      partOf({
         id: `G${number}CF`,
         name: "Frente da caixa",
         role: "drawer-box-front",
@@ -472,11 +583,11 @@ export function buildParts(
         bMm: derived.boxHeightMm,
         axisNote: "largura × altura",
         thicknessMm: input.thicknessMm,
-        material: panel,
-        edgeBandMm: 0,
+        materialId: drawerBox,
+        bands: NO_BANDS,
         note: "Entra entre as laterais da gaveta. A frente decorativa vai por fora.",
-      },
-      {
+      }),
+      partOf({
         id: `G${number}CT`,
         name: "Contrafrente",
         role: "drawer-box-back",
@@ -484,11 +595,11 @@ export function buildParts(
         bMm: derived.boxHeightMm,
         axisNote: "largura × altura",
         thicknessMm: input.thicknessMm,
-        material: panel,
-        edgeBandMm: 0,
+        materialId: drawerBox,
+        bands: NO_BANDS,
         note: "Fecha a gaveta atrás, entre as laterais.",
-      },
-      {
+      }),
+      partOf({
         id: `G${number}FU`,
         name: "Fundo de gaveta",
         role: "drawer-bottom",
@@ -496,14 +607,55 @@ export function buildParts(
         bMm: derived.boxInnerDepthMm,
         axisNote: "largura × profundidade",
         thicknessMm: input.backThicknessMm,
-        material: thin,
-        edgeBandMm: 0,
+        materialId: back,
+        bands: NO_BANDS,
         note: "Solto por dentro da caixa da gaveta. Sem fita.",
-      },
+      }),
     )
   }
 
   return parts
+}
+
+function pushFrame(
+  parts: CutPart[],
+  prefix: string,
+  name: string,
+  derived: DerivedDimensions,
+  input: GaveteiroInput,
+  materialId: MaterialId,
+  note: string,
+): void {
+  parts.push(
+    partOf({
+      id: `${prefix}F`,
+      name: `${name}, frontal`,
+      role: "frame",
+      aMm: input.widthMm + 2 * input.thicknessMm,
+      bMm: derived.frameHeightMm,
+      axisNote: "largura × altura da face",
+      thicknessMm: input.thicknessMm,
+      materialId,
+      bands: NO_BANDS,
+      note,
+    }),
+  )
+  for (let index = 1; index <= 2; index += 1) {
+    parts.push(
+      partOf({
+        id: `${prefix}L${index}`,
+        name: `${name}, lateral`,
+        role: "frame",
+        aMm: input.depthMm,
+        bMm: derived.frameHeightMm,
+        axisNote: "profundidade × altura da face",
+        thicknessMm: input.thicknessMm,
+        materialId,
+        bands: NO_BANDS,
+        note,
+      }),
+    )
+  }
 }
 
 export function groupParts(parts: CutPart[]): CutGroup[] {
@@ -516,6 +668,7 @@ export function groupParts(parts: CutPart[]): CutGroup[] {
         group.aMm === part.aMm &&
         group.bMm === part.bMm &&
         group.thicknessMm === part.thicknessMm &&
+        group.material === part.material &&
         group.note === part.note,
     )
     if (existing) {

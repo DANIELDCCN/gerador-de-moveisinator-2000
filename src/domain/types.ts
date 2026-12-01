@@ -1,3 +1,5 @@
+import type { PartMaterials } from "./materials"
+
 export type PartRole =
   | "side"
   | "top"
@@ -7,11 +9,38 @@ export type PartRole =
   | "plinth-front"
   | "plinth-back"
   | "plinth-side"
+  | "foot"
+  | "frame"
   | "drawer-front"
   | "drawer-side"
   | "drawer-box-front"
   | "drawer-box-back"
   | "drawer-bottom"
+
+/** nenhuma, só a base, só o tampo, ou as duas. */
+export type FrameKind = "nenhuma" | "base" | "tampo" | "ambas"
+
+/** Bordas que levam fita. a0/a1 ficam nas pontas da medida A; b0/b1, nas pontas da medida B. */
+export interface EdgeBands {
+  a0: boolean
+  a1: boolean
+  b0: boolean
+  b1: boolean
+}
+
+export interface PartJoint {
+  sourceId: string
+  sourceName: string
+  /** 1-based, na ordem dos trechos. */
+  index: number
+  count: number
+  /** Onde está a emenda, em uma frase, sem ponto final. */
+  place: string
+  /** Rótulo curto para tabela e plano de corte. */
+  short: string
+  /** Comprimento de cada emenda atribuída a este trecho, sem contar duas vezes. */
+  ownedSeamMm: number[]
+}
 
 export interface GaveteiroInput {
   projectName: string
@@ -35,6 +64,14 @@ export interface GaveteiroInput {
   slideClearancePerSideMm: number
   drawerGapMm: number
   sheetMarginMm: number
+  /** Pés levantados. O corpo fica acima e o roda-pé sai da conta. */
+  feetEnabled: boolean
+  feetHeightMm: number
+  /** Sobra igual na frente e em cada lateral. 0 mantém o tampo entre as laterais. */
+  topOverhangMm: number
+  frame: FrameKind
+  frameHeightMm: number
+  materials: PartMaterials
 }
 
 export interface FieldError {
@@ -67,6 +104,20 @@ export interface DerivedDimensions {
   backWidthMm: number
   backHeightMm: number
   plinthRailLengthMm: number
+  /** Altura de cada lateral, já sem os pés e sem o tampo quando ele fica por cima. */
+  sideHeightMm: number
+  feetHeightMm: number
+  feetSectionMm: number
+  /** O roda-pé só entra quando não há pés. */
+  plinthActive: boolean
+  topOverhangMm: number
+  topWidthMm: number
+  topDepthMm: number
+  /** Tampo apoiado nas laterais, maior que o corpo. */
+  topSitsOnCarcass: boolean
+  hasBaseFrame: boolean
+  hasTopFrame: boolean
+  frameHeightMm: number
   /** Índice 0 é a gaveta de cima. Altura do centro da caixa, a partir do piso. */
   slideCenterFromFloorMm: number[]
   calculations: string[]
@@ -85,6 +136,10 @@ export interface CutPart {
   material: string
   edgeBandMm: number
   note: string
+  bands: EdgeBands
+  /** false em peça comprada pronta, como pé de metal. */
+  cutFromSheet: boolean
+  joint: PartJoint | null
 }
 
 export interface CutGroup {
@@ -109,6 +164,8 @@ export interface Placement {
   bMm: number
   rotated: boolean
   thicknessMm: number
+  /** null quando a peça não é trecho de emenda. */
+  jointLabel: string | null
 }
 
 export interface CutSheet {

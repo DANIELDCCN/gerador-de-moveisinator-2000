@@ -79,8 +79,9 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
       setReport(merged)
       if (Object.keys(merged.patch).length > 0) {
         const previous: Partial<FormState> = {}
+        const snapshot = previous as Record<string, FormState[PhotoField]>
         for (const field of PHOTO_FIELDS) {
-          if (merged.patch[field] !== undefined) previous[field] = form[field]
+          if (merged.patch[field] !== undefined) snapshot[field] = form[field]
         }
         onApply(merged.patch)
         setUndo({ previous, tags: photoFields })
@@ -227,7 +228,8 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
 }
 
 function describeChange(change: PhotoChange): string {
-  const unit = change.field === "drawerCount" || change.field === "columnCount" ? "" : " mm"
+  const unitless = new Set(["drawerCount", "columnCount", "feetEnabled", "plinthEnabled", "frame"])
+  const unit = unitless.has(change.field) ? "" : " mm"
   const before = change.previous ? `${change.previous}${unit}` : "vazio"
   return `${change.label}: ${before} passou a ${change.next}${unit}.`
 }

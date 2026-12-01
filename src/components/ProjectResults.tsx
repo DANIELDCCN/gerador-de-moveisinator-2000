@@ -41,7 +41,7 @@ export function ProjectResults({ project }: { project: FurnitureProject }) {
         <a href="#desenho">Desenho</a>
         <a href="#pecas">Peças</a>
         <a href="#corte">Corte</a>
-        <a href="#materiais">Materiais</a>
+        <a href="#materiais">Compras</a>
         <a href="#montagem">Montagem</a>
         <a href="#vista">Vista 3D</a>
       </nav>
@@ -84,6 +84,7 @@ export function ProjectResults({ project }: { project: FurnitureProject }) {
 
       <section id="pecas" className="section" aria-labelledby="pecas-titulo">
         <h2 id="pecas-titulo">Peças</h2>
+        <p className="hint">Cada peça está numa ficha, com o material escrito ao lado do rótulo Material.</p>
         <div className="table-wrap">
           <table>
             <caption>Lista de corte. Medida A e medida B seguem a coluna “o que é”.</caption>
@@ -103,6 +104,9 @@ export function ProjectResults({ project }: { project: FurnitureProject }) {
                 <tr key={group.ids.join("-")}>
                   <td data-label="Códigos">{group.ids.join(", ")}</td>
                   <td data-label="Peça">{group.name}</td>
+                  <td data-label="Material">
+                    <strong>{group.material}</strong>
+                  </td>
                   <td data-label="Qtd">{group.ids.length}</td>
                   <td data-label="Corte">{formatCut(group.aMm, group.bMm, group.thicknessMm)}</td>
                   <td data-label="O que é">{group.axisNote}</td>
@@ -121,13 +125,14 @@ export function ProjectResults({ project }: { project: FurnitureProject }) {
         <h2 id="corte-titulo">Plano de corte</h2>
         <p>
           Chapas de {formatMm(input.sheetLengthMm)} × {formatMm(input.sheetWidthMm)}. Kerf de {formatMm(input.kerfMm)}.
-          Peças de espessuras diferentes não vão na mesma chapa. No MDF a peça pode girar.
+          Cada material tem o próprio plano. Peça maior que a chapa é dividida com emenda reta e o trecho aparece no
+          desenho e na tabela. A peça pode girar.
         </p>
         <CutPlan sheets={project.sheets} />
       </section>
 
       <section id="materiais" className="section" aria-labelledby="materiais-titulo">
-        <h2 id="materiais-titulo">Materiais</h2>
+        <h2 id="materiais-titulo">Lista de compras</h2>
         <div className="table-wrap">
           <table>
             <caption>Lista de compra. Itens inclusos em outro produto estão escritos, não só marcados.</caption>

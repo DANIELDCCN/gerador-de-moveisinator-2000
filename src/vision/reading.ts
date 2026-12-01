@@ -19,6 +19,9 @@ const PHOTO_SCHEMA = {
     proportionDepth: { type: "NUMBER" },
     confidence: { type: "NUMBER" },
     notes: { type: "STRING" },
+    raisedFeet: { type: "INTEGER" },
+    topOverhang: { type: "INTEGER" },
+    frame: { type: "INTEGER" },
   },
   required: [
     "isFurniture",
@@ -31,12 +34,16 @@ const PHOTO_SCHEMA = {
     "proportionDepth",
     "confidence",
     "notes",
+    "raisedFeet",
+    "topOverhang",
+    "frame",
   ],
 } as const
 
 const PROMPT = [
   "Olhe a foto e descreva só o que dá para ver.",
   "Não invente milímetros e não calcule um projeto.",
+  "Se não der para ver um item, use 0. Não chute.",
   "Se não for um móvel, isFurniture=false.",
   "furnitureType em português curto: gaveteiro, cômoda, armário, estante ou outro.",
   "drawerCount é a quantidade de gavetas em cada coluna, não a soma das duas. Use 0 se não houver gaveta.",
@@ -44,6 +51,9 @@ const PROMPT = [
   "Uma cômoda com duas colunas de três gavetas tem drawerCount=3 e columnCount=2.",
   "doorCount é um inteiro visível. Use 0 se não houver porta.",
   "proportionHeight, proportionWidth e proportionDepth são a proporção relativa entre altura, largura e profundidade. Não são milímetros. Use números positivos.",
+  "raisedFeet: 2 se o corpo fica acima de pés, mesmo que o pé seja curvo. 1 se o móvel desce até o piso ou só tem roda-pé. 0 se não der para ver.",
+  "topOverhang: 2 se o tampo é mais largo e mais fundo que o corpo, com sobra na frente e nas laterais. 1 se o tampo alinha com o corpo. 0 se não der para ver.",
+  "frame: 1 sem moldura, 2 moldura reta só na base, 3 só em volta do tampo, 4 nas duas. 0 se não der para ver. Ignore entalhe, tupia e curva.",
   "confidence vai de 0 a 1.",
   "notes em uma frase, em português.",
 ].join(" ")
@@ -99,6 +109,9 @@ export function parseGeminiReading(body: unknown): GeminiFurnitureReading {
     proportions,
     confidence: readConfidence(record.confidence),
     notes: typeof record.notes === "string" ? record.notes.trim() : "",
+    raisedFeet: readYesNo(record.raisedFeet),
+    topOverhang: readYesNo(record.topOverhang),
+    frame: readFrame(record.frame),
   }
 }
 
@@ -165,6 +178,22 @@ function textFromBody(body: unknown): string | null {
 
 function stripFence(text: string): string {
   return text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
+}
+
+function readYesNo(value: unknown): "sim" | "nao" | null {
+  const count = readCount(value)
+  if (count === 1) return "nao"
+  if (count === 2) return "sim"
+  return null
+}
+
+function readFrame(value: unknown): GeminiFurnitureReading["frame"] {
+  const count = readCount(value)
+  if (count === 1) return "nenhuma"
+  if (count === 2) return "base"
+  if (count === 3) return "tampo"
+  if (count === 4) return "ambas"
+  return null
 }
 
 function readColumnCount(value: unknown): number | null {

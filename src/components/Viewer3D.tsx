@@ -182,6 +182,8 @@ export function Viewer3D({ project }: { project: FurnitureProject }) {
       <ul className="swatches">
         <Swatch pattern="plain" label="Caixa: laterais, tampo e base, só o contorno" />
         <Swatch pattern="vert" label="Roda-pé: listras verticais" />
+        {project.derived.feetHeightMm > 0 ? <Swatch pattern="vert" label="Pés: grade, texto pé no desenho" /> : null}
+        {project.derived.frameHeightMm > 0 ? <Swatch pattern="plain" label="Moldura: contorno tracejado no desenho, peça reta" /> : null}
         {project.input.columnCount === 2 ? <Swatch pattern="cross" label="Divisória: linhas cruzadas" /> : null}
         <Swatch pattern="dots" label="Painel traseiro e fundos: pontos" />
         <Swatch pattern="diag" label="Frente da gaveta: diagonal" />
@@ -238,6 +240,8 @@ function buildPieces(project: FurnitureProject, root: Group): Piece[] {
   const back = input.backThicknessMm
   const sideDepth = derived.sideDepthMm
   const plinth = derived.plinthHeightMm
+  const feet = derived.feetHeightMm
+  const sideH = derived.sideHeightMm
   const inner = derived.innerWidthMm
   const setback = CARPENTRY.plinthSetbackMm
 
@@ -262,23 +266,55 @@ function buildPieces(project: FurnitureProject, root: Group): Piece[] {
     pieces.push({ group, center, shift })
   }
 
-  add([thickness, height, sideDepth], [thickness / 2, height / 2, sideDepth / 2], [-160, 0, 0], "plain")
+  add([thickness, sideH, sideDepth], [thickness / 2, feet + sideH / 2, sideDepth / 2], [-160, 0, 0], "plain")
   add(
-    [thickness, height, sideDepth],
-    [width - thickness / 2, height / 2, sideDepth / 2],
+    [thickness, sideH, sideDepth],
+    [width - thickness / 2, feet + sideH / 2, sideDepth / 2],
     [160, 0, 0],
     "plain",
   )
-  add([inner, thickness, sideDepth], [width / 2, height - thickness / 2, sideDepth / 2], [0, 110, 0], "plain")
-  add([inner, thickness, sideDepth], [width / 2, plinth + thickness / 2, sideDepth / 2], [0, -50, 0], "plain")
+  if (derived.topSitsOnCarcass) {
+    add(
+      [derived.topWidthMm, thickness, derived.topDepthMm],
+      [width / 2, height - thickness / 2, derived.topDepthMm / 2 - derived.topOverhangMm],
+      [0, 110, -40],
+      "plain",
+    )
+  } else {
+    add([inner, thickness, sideDepth], [width / 2, height - thickness / 2, sideDepth / 2], [0, 110, 0], "plain")
+  }
+  add(
+    [inner, thickness, sideDepth],
+    [width / 2, feet + plinth + thickness / 2, sideDepth / 2],
+    [0, -50, 0],
+    "plain",
+  )
   add(
     [width, derived.backHeightMm, back],
-    [width / 2, plinth + derived.backHeightMm / 2, sideDepth + back / 2],
+    [width / 2, feet + plinth + derived.backHeightMm / 2, sideDepth + back / 2],
     [0, 0, 140],
     "dots",
   )
 
-  if (input.plinthEnabled) {
+  if (feet > 0) {
+    const section = derived.feetSectionMm
+    const spots: Array<[number, number]> = [
+      [section / 2, section / 2],
+      [width - section / 2, section / 2],
+      [section / 2, sideDepth - section / 2],
+      [width - section / 2, sideDepth - section / 2],
+    ]
+    for (const [x, z] of spots) {
+      add([section, feet, section], [x, feet / 2, z], [0, -80, 0], "vert")
+    }
+  }
+
+  if (derived.hasBaseFrame) addFrame(add, input.widthMm, input.depthMm, thickness, feet, derived.frameHeightMm, 0)
+  if (derived.hasTopFrame) {
+    addFrame(add, input.widthMm, input.depthMm, thickness, feet + sideH - derived.frameHeightMm, derived.frameHeightMm, 30)
+  }
+
+  if (derived.plinthActive) {
     const rail = derived.plinthRailLengthMm
     add([inner, plinth, thickness], [width / 2, plinth / 2, setback + thickness / 2], [0, -120, -50], "vert")
     add([inner, plinth, thickness], [width / 2, plinth / 2, sideDepth - thickness / 2], [0, -120, 40], "vert")
@@ -300,7 +336,7 @@ function buildPieces(project: FurnitureProject, root: Group): Piece[] {
     const dividerHeight = derived.openingHeightMm
     add(
       [thickness, dividerHeight, sideDepth],
-      [thickness + derived.columnInnerWidthMm + thickness / 2, plinth + thickness + dividerHeight / 2, sideDepth / 2],
+      [thickness + derived.columnInnerWidthMm + thickness / 2, feet + plinth + thickness + dividerHeight / 2, sideDepth / 2],
       [0, 30, 20],
       "cross",
     )
@@ -358,6 +394,21 @@ function buildPieces(project: FurnitureProject, root: Group): Piece[] {
   }
 
   return pieces
+}
+
+function addFrame(
+  add: (size: [number, number, number], center: [number, number, number], shift: [number, number, number], pattern: Pattern) => void,
+  width: number,
+  depth: number,
+  thickness: number,
+  bottom: number,
+  face: number,
+  yShift: number,
+): void {
+  const y = bottom + face / 2
+  add([width + 2 * thickness, face, thickness], [width / 2, y, -thickness / 2], [0, yShift, -30], "plain")
+  add([thickness, face, depth], [-thickness / 2, y, depth / 2], [-40, yShift, 0], "plain")
+  add([thickness, face, depth], [width + thickness / 2, y, depth / 2], [40, yShift, 0], "plain")
 }
 
 function makeMap(pattern: Pattern, size: [number, number, number]): CanvasTexture | null {

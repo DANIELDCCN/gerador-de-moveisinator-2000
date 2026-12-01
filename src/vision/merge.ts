@@ -1,8 +1,22 @@
+import { CARPENTRY } from "../config/carpentry"
 import type { FormState } from "../form/parse"
 import { formatNumber } from "../domain/format"
+import type { FrameKind } from "../domain/types"
 import type { GeminiFurnitureReading } from "./types"
 
-export const PHOTO_FIELDS = ["heightMm", "widthMm", "depthMm", "drawerCount", "columnCount"] as const
+export const PHOTO_FIELDS = [
+  "heightMm",
+  "widthMm",
+  "depthMm",
+  "drawerCount",
+  "columnCount",
+  "feetEnabled",
+  "feetHeightMm",
+  "topOverhangMm",
+  "frame",
+  "frameHeightMm",
+  "plinthEnabled",
+] as const
 export type PhotoField = (typeof PHOTO_FIELDS)[number]
 
 export interface KnownMeasurements {
@@ -11,6 +25,12 @@ export interface KnownMeasurements {
   depthMm: number | null
   drawerCount: number | null
   columnCount: number | null
+  feetEnabled: boolean
+  feetHeightMm: number | null
+  topOverhangMm: number | null
+  frame: string
+  frameHeightMm: number | null
+  plinthEnabled: boolean
   /** Texto atual do campo, para listar a troca e para desfazer. */
   raw: {
     height: string
@@ -18,6 +38,10 @@ export interface KnownMeasurements {
     depth: string
     drawers: string
     columns: string
+    feetHeight: string
+    overhang: string
+    frame: string
+    frameHeight: string
   }
   /** Campo com texto digitado, mesmo que o número não sirva de âncora. */
   occupied: {
@@ -62,6 +86,12 @@ const FIELD_LABEL: Record<PhotoField, string> = {
   depthMm: "Profundidade externa",
   drawerCount: "Gavetas por coluna",
   columnCount: "Colunas",
+  feetEnabled: "Pés levantados",
+  feetHeightMm: "Altura dos pés",
+  topOverhangMm: "Sobra do tampo",
+  frame: "Moldura",
+  frameHeightMm: "Altura da moldura",
+  plinthEnabled: "Roda-pé",
 }
 
 export function knownFromForm(form: Pick<FormState, PhotoField>): KnownMeasurements {
@@ -71,12 +101,22 @@ export function knownFromForm(form: Pick<FormState, PhotoField>): KnownMeasureme
     depthMm: parseMeasure(form.depthMm),
     drawerCount: parseCount(form.drawerCount),
     columnCount: parseColumn(form.columnCount),
+    feetEnabled: form.feetEnabled,
+    feetHeightMm: parseMeasure(form.feetHeightMm),
+    topOverhangMm: parseOverhang(form.topOverhangMm),
+    frame: form.frame,
+    frameHeightMm: parseMeasure(form.frameHeightMm),
+    plinthEnabled: form.plinthEnabled,
     raw: {
       height: form.heightMm,
       width: form.widthMm,
       depth: form.depthMm,
       drawers: form.drawerCount,
       columns: form.columnCount,
+      feetHeight: form.feetHeightMm,
+      overhang: form.topOverhangMm,
+      frame: form.frame,
+      frameHeight: form.frameHeightMm,
     },
     occupied: {
       height: form.heightMm.trim() !== "",
@@ -110,6 +150,9 @@ export function mergePhotoReading(known: KnownMeasurements, reading: GeminiFurni
 
   applyDrawers(lines, patch, changes, known, reading.drawerCount)
   applyColumns(lines, patch, changes, known, reading.columnCount)
+  applyFeet(lines, patch, changes, known, reading.raisedFeet)
+  applyOverhang(lines, patch, changes, known, reading.topOverhang)
+  applyFrame(lines, patch, changes, known, reading.frame)
 
   lines.push({
     id: "doors",
@@ -187,7 +230,7 @@ export function photoFieldsAfterEdit(fields: readonly PhotoField[], edited: obje
 /** Nova análise marca o que ela escreveu e conserva a marca nos campos que não tocou. */
 export function photoFieldsAfterAnalysis(
   fields: readonly PhotoField[],
-  patch: Partial<Record<PhotoField, string>>,
+  patch: Partial<Record<PhotoField, string | boolean>>,
 ): PhotoField[] {
   const written = PHOTO_FIELDS.filter((field) => patch[field] !== undefined)
   const kept = fields.filter((field) => patch[field] === undefined)
@@ -212,7 +255,7 @@ function applyDimension(
   changes: PhotoChange[],
   spec: {
     id: "height" | "width" | "depth"
-    field: PhotoField
+    field: "heightMm" | "widthMm" | "depthMm"
     lineLabel: string
     current: number | null
     raw: string
@@ -360,6 +403,153 @@ function parseColumn(raw: string): number | null {
   const trimmed = raw.trim()
   if (trimmed !== "1" && trimmed !== "2") return null
   return Number(trimmed)
+}
+
+function applyFeet(
+  lines: EstimateLine[],
+  patch: MergeResult["patch"],
+  changes: PhotoChange[],
+  known: KnownMeasurements,
+  suggestion: GeminiFurnitureReading["raisedFeet"],
+): void {
+  if (suggestion == null) {
+    lines.push({
+      id: "feet",
+      label: "Pés levantados",
+      text: "não deu para ver. estimativa. O formulário mantém o valor atual.",
+      applied: false,
+    })
+    return
+  }
+  const enabled = suggestion === "sim"
+  patch.feetEnabled = enabled
+  changes.push({
+    field: "feetEnabled",
+    label: FIELD_LABEL.feetEnabled,
+    previous: known.feetEnabled ? "sim" : "não",
+    next: enabled ? "sim" : "não",
+    changed: known.feetEnabled !== enabled,
+  })
+  if (enabled && known.plinthEnabled) {
+    patch.plinthEnabled = false
+    changes.push({
+      field: "plinthEnabled",
+      label: FIELD_LABEL.plinthEnabled,
+      previous: "sim",
+      next: "não",
+      changed: true,
+    })
+  }
+  const height = known.feetHeightMm ?? CARPENTRY.defaultFeetHeightMm
+  if (enabled && (known.feetHeightMm == null || known.raw.feetHeight.trim() === "")) {
+    patch.feetHeightMm = String(CARPENTRY.defaultFeetHeightMm)
+  } else if (enabled) {
+    patch.feetHeightMm = known.raw.feetHeight.trim() || String(height)
+  }
+  lines.push({
+    id: "feet",
+    label: "Pés levantados",
+    text: enabled
+      ? `sim. estimativa. A altura continua ${formatNumber(height)} mm, o valor do formulário, porque a foto não traz milímetro. O corpo fica acima e o roda-pé sai.`
+      : "não. estimativa. O formulário fica sem pés levantados.",
+    applied: true,
+  })
+}
+
+function applyOverhang(
+  lines: EstimateLine[],
+  patch: MergeResult["patch"],
+  changes: PhotoChange[],
+  known: KnownMeasurements,
+  suggestion: GeminiFurnitureReading["topOverhang"],
+): void {
+  if (suggestion == null) {
+    lines.push({
+      id: "overhang",
+      label: "Sobra do tampo",
+      text: "não deu para ver. estimativa. O formulário mantém o valor atual.",
+      applied: false,
+    })
+    return
+  }
+  const current = known.topOverhangMm
+  const next = suggestion === "nao" ? 0 : current != null && current > 0 ? current : CARPENTRY.defaultTopOverhangMm
+  patch.topOverhangMm = String(next)
+  changes.push({
+    field: "topOverhangMm",
+    label: FIELD_LABEL.topOverhangMm,
+    previous: known.raw.overhang.trim(),
+    next: String(next),
+    changed: current == null ? known.raw.overhang.trim() !== String(next) : current !== next,
+  })
+  lines.push({
+    id: "overhang",
+    label: "Sobra do tampo",
+    text:
+      suggestion === "nao"
+        ? "não. estimativa. O tampo fica alinhado ao corpo."
+        : current != null && current > 0
+          ? `${formatNumber(next)} mm na frente e em cada lateral. estimativa. A foto mostra sobra e o milímetro que já estava no formulário permanece.`
+          : `${formatNumber(next)} mm na frente e em cada lateral. estimativa. A foto mostra sobra e não traz milímetro, então entra o padrão editável.`,
+    applied: true,
+  })
+}
+
+function applyFrame(
+  lines: EstimateLine[],
+  patch: MergeResult["patch"],
+  changes: PhotoChange[],
+  known: KnownMeasurements,
+  suggestion: GeminiFurnitureReading["frame"],
+): void {
+  if (suggestion == null) {
+    lines.push({
+      id: "frame",
+      label: "Moldura",
+      text: "não deu para ver. estimativa. O formulário mantém o valor atual.",
+      applied: false,
+    })
+    return
+  }
+  patch.frame = suggestion
+  changes.push({
+    field: "frame",
+    label: FIELD_LABEL.frame,
+    previous: known.raw.frame.trim() || known.frame,
+    next: suggestion,
+    changed: known.frame !== suggestion,
+  })
+  if (suggestion !== "nenhuma") {
+    const height = known.frameHeightMm ?? CARPENTRY.defaultFrameHeightMm
+    patch.frameHeightMm = known.raw.frameHeight.trim() || String(height)
+    lines.push({
+      id: "frame",
+      label: "Moldura",
+      text: `${frameLabel(suggestion)}. estimativa. A altura da face continua ${formatNumber(height)} mm, porque a foto não traz milímetro.`,
+      applied: true,
+    })
+    return
+  }
+  lines.push({
+    id: "frame",
+    label: "Moldura",
+    text: "nenhuma. estimativa.",
+    applied: true,
+  })
+}
+
+function frameLabel(frame: FrameKind): string {
+  if (frame === "base") return "na base"
+  if (frame === "tampo") return "no tampo"
+  if (frame === "ambas") return "na base e no tampo"
+  return "nenhuma"
+}
+
+function parseOverhang(raw: string): number | null {
+  const trimmed = raw.trim().replace(",", ".")
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null
+  const value = Number(trimmed)
+  return value >= 0 ? value : null
 }
 
 function parseCount(raw: string): number | null {
