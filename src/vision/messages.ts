@@ -12,10 +12,13 @@ export type VisionErrorCode = "no-key" | "invalid-key" | "quota" | "not-furnitur
 
 export class VisionError extends Error {
   readonly code: VisionErrorCode
+  /** Trecho da resposta, sem a chave, para a pessoa ler o que chegou. */
+  readonly detail: string | null
 
-  constructor(code: VisionErrorCode, message: string) {
+  constructor(code: VisionErrorCode, message: string, detail: string | null = null) {
     super(message)
     this.name = "VisionError"
     this.code = code
+    this.detail = detail
   }
 }

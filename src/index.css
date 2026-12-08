@@ -93,6 +93,20 @@ h1 { margin: 0.15rem 0 0.4rem; font-size: clamp(2rem, 4vw, 3.1rem); max-width: 1
 
 .callout ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
 
+.raw-response { margin-top: 0.8rem; }
+.raw-response summary { font-weight: 700; cursor: pointer; }
+.raw-response pre {
+  white-space: pre-wrap;
+  font-family: "Atkinson Hyperlegible", sans-serif;
+  font-size: 1rem;
+  line-height: 1.4;
+  background: #fff;
+  color: #161616;
+  border: 2px solid #161616;
+  padding: 0.8rem;
+  margin: 0.6rem 0 0;
+}
+
 .badge {
   display: inline-block;
   background: #161616;
