@@ -10,7 +10,7 @@ import { knownObjectSize, typicalSizeForType, TYPICAL_FURNITURE_FALLBACK, TYPICA
 import { findPackingProblems } from "../domain/packing"
 import { generateProject } from "../domain/project"
 import { parseForm, sampleForm } from "../form/parse"
-import { VISION_MESSAGES } from "./messages"
+import { VISION_MESSAGES, VisionError } from "./messages"
 import {
   knownFromForm,
   dimensionPhotoNotes,
@@ -22,6 +22,7 @@ import {
   type KnownMeasurements,
   type PhotoField,
 } from "./merge"
+import { SIMULATED_COMODA4_BODY, SIMULATED_GAVETEIRO_2X5_BODY } from "./fixtures/photoReadings"
 import { GEMINI_ENDPOINT, messageForGeminiFailure, parseGeminiReading, readFurniturePhoto } from "./reading"
 import type { GeminiFurnitureReading } from "./types"
 
@@ -431,6 +432,58 @@ describe("junção da foto com o formulário", () => {
 })
 
 describe("resposta simulada do Gemini", () => {
+  it("lê o JSON que o modelo 3.5 deixou só no rascunho, nas duas fotos que falharam igual", () => {
+    const dresser = parseGeminiReading(SIMULATED_COMODA4_BODY)
+    expect(dresser.isFurniture).toBe(true)
+    expect(dresser.furnitureType).toBe("cômoda")
+    expect(dresser.regions.filter((item) => item.type === "gaveta")).toHaveLength(5)
+    expect(dresser.regions.find((item) => item.type === "tampo")?.passaDaBorda).toBe(true)
+    expect(dresser.regions.some((item) => item.type === "base")).toBe(true)
+    expect(dresser.raisedFeet).toBe("nao")
+    expect(dresser.topOverhang).toBe("sim")
+    expect(dresser.notes).toContain("duas gavetas em cima")
+
+    const chest = parseGeminiReading(SIMULATED_GAVETEIRO_2X5_BODY)
+    expect(chest.drawerCount).toBe(5)
+    expect(chest.columnCount).toBe(2)
+    expect(chest.regions.filter((item) => item.type === "gaveta")).toHaveLength(10)
+    expect(chest.raisedFeet).toBe("nao")
+    expect(chest.topOverhang).toBe("nao")
+    expect(chest.notes).toContain("cinco gavetas")
+  })
+
+  it("diz o motivo e guarda a resposta bruta quando o texto não é JSON", () => {
+    expect(() =>
+      parseGeminiReading({
+        candidates: [{ content: { parts: [{ text: "não consegui ver a cômoda" }] } }],
+      }),
+    ).toThrow(VisionError)
+    try {
+      parseGeminiReading({
+        candidates: [{ content: { parts: [{ text: "não consegui ver a cômoda" }] } }],
+      })
+    } catch (error) {
+      expect(error).toBeInstanceOf(VisionError)
+      if (error instanceof VisionError) {
+        expect(error.message).toContain("não é um JSON")
+        expect(error.detail).toContain("não consegui ver a cômoda")
+      }
+    }
+  })
+
+  it("mostra o motivo do Gemini quando a resposta HTTP não é uma leitura", async () => {
+    await expect(
+      readFurniturePhoto(
+        { apiKey: "chave-de-teste", imageBase64: "abc", mediaType: "image/jpeg" },
+        async () =>
+          jsonResponse(
+            { error: { status: "INVALID_ARGUMENT", message: "responseSchema is not supported" } },
+            400,
+          ),
+      ),
+    ).rejects.toThrow(/responseSchema is not supported/)
+  })
+
   it("lê o JSON do modelo e marca a palavra estimativa na junção", () => {
     const reading = parseGeminiReading({
       candidates: [
@@ -805,6 +858,6 @@ describe("tamanhos típicos marcados para confirmar", () => {
   })
 })
 
-function jsonResponse(body: unknown): Response {
-  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } })
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
 }

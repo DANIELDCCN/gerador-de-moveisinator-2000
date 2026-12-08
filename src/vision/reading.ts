@@ -123,19 +123,37 @@ export function messageForGeminiFailure(status: number, body: unknown): string {
     return VISION_MESSAGES.badImage
   }
   if (status === 400 && blob.includes("key")) return VISION_MESSAGES.invalidKey
-  return VISION_MESSAGES.badResponse
+  const reason = apiMessage(body)
+  if (reason) return `${VISION_MESSAGES.badResponse} Motivo informado pelo Gemini: ${reason}`
+  return `${VISION_MESSAGES.badResponse} O Gemini respondeu com o código ${status} e sem uma mensagem clara.`
 }
 
 export function parseGeminiReading(body: unknown): GeminiFurnitureReading {
   const text = textFromBody(body)
-  if (!text) throw new VisionError("bad-response", VISION_MESSAGES.badResponse)
+  if (!text) {
+    throw new VisionError(
+      "bad-response",
+      `${VISION_MESSAGES.badResponse} O Gemini não trouxe o texto da leitura. A resposta bruta está abaixo.`,
+      summarizeBody(body),
+    )
+  }
   let parsed: unknown
   try {
-    parsed = JSON.parse(stripFence(text))
+    parsed = parseJsonText(text)
   } catch {
-    throw new VisionError("bad-response", VISION_MESSAGES.badResponse)
+    throw new VisionError(
+      "bad-response",
+      `${VISION_MESSAGES.badResponse} O texto não é um JSON utilizável. A resposta bruta está abaixo.`,
+      clip(text),
+    )
   }
-  if (!parsed || typeof parsed !== "object") throw new VisionError("bad-response", VISION_MESSAGES.badResponse)
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new VisionError(
+      "bad-response",
+      `${VISION_MESSAGES.badResponse} O JSON não é um objeto. A resposta bruta está abaixo.`,
+      clip(text),
+    )
+  }
   const record = parsed as Record<string, unknown>
   const proportions = readProportions(record)
   return {
@@ -198,7 +216,7 @@ export async function readFurniturePhoto(
   if (!response.ok) {
     const message = messageForGeminiFailure(response.status, body)
     const code = message === VISION_MESSAGES.quota ? "quota" : message === VISION_MESSAGES.invalidKey ? "invalid-key" : message === VISION_MESSAGES.badImage ? "bad-image" : "bad-response"
-    throw new VisionError(code, message)
+    throw new VisionError(code, message, summarizeBody(body))
   }
 
   const reading = parseGeminiReading(body)
@@ -213,12 +231,49 @@ function isErrorBody(body: unknown): body is GeminiErrorBody {
 function textFromBody(body: unknown): string | null {
   if (!body || typeof body !== "object" || !("candidates" in body)) return null
   const parts = (body as GeminiSuccessBody).candidates?.[0]?.content?.parts ?? []
-  const texts = parts.filter((part) => part.text && part.thought !== true).map((part) => part.text ?? "")
-  return texts.length ? texts[texts.length - 1] : null
+  const visible = parts.filter((part) => part.thought !== true && part.text?.trim())
+  if (visible.length) return visible[visible.length - 1]?.text ?? null
+  const thought = parts.filter((part) => part.thought === true && part.text?.trim())
+  return thought.length ? thought[thought.length - 1]?.text ?? null : null
 }
 
-function stripFence(text: string): string {
-  return text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
+function parseJsonText(text: string): unknown {
+  const trimmed = text.trim()
+  const unfenced = trimmed.replace(/```(?:json)?/gi, "").trim()
+  const start = unfenced.indexOf("{")
+  const end = unfenced.lastIndexOf("}")
+  const sliced = start >= 0 && end > start ? unfenced.slice(start, end + 1) : ""
+  const attempts = [trimmed, unfenced, sliced].filter((item, index, list) => item && list.indexOf(item) === index)
+  let last: unknown
+  for (const attempt of attempts) {
+    try {
+      return JSON.parse(attempt)
+    } catch (error) {
+      last = error
+    }
+  }
+  throw last instanceof Error ? last : new Error("sem json")
+}
+
+function apiMessage(body: unknown): string | null {
+  if (!isErrorBody(body) || typeof body.error?.message !== "string") return null
+  const message = body.error.message.replace(/\s+/g, " ").trim()
+  if (!message) return null
+  return clip(message, 280)
+}
+
+function summarizeBody(body: unknown): string {
+  try {
+    return clip(JSON.stringify(body, null, 2))
+  } catch {
+    return "A resposta não pôde ser copiada."
+  }
+}
+
+function clip(text: string, max = 4000): string {
+  const clean = text.replace(/AIza[\w-]{10,}/g, "[chave omitida]")
+  if (clean.length <= max) return clean
+  return `${clean.slice(0, max)}\n… texto cortado …`
 }
 
 function readRegions(value: unknown): FrontRegionInput[] {

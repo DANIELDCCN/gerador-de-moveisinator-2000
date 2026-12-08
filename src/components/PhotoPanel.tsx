@@ -35,6 +35,7 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
   const [report, setReport] = useState<MergeResult | null>(null)
   const [undo, setUndo] = useState<PhotoUndoSnapshot | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [rawResponse, setRawResponse] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [cellCm, setCellCm] = useState<CellCm>(DEFAULT_CELL_CM)
   const [regions, setRegions] = useState<FrontRegionInput[]>([])
@@ -82,6 +83,7 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
     }
     setReading(true)
     setMessage(null)
+    setRawResponse(null)
     try {
       const imageBase64 = await fileToBase64(file)
       const result = await readFurniturePhoto({
@@ -98,7 +100,13 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
         setUndo(snapshot)
       }
     } catch (error) {
-      setMessage(error instanceof VisionError ? error.message : "Não foi possível ler a foto.")
+      if (error instanceof VisionError) {
+        setMessage(error.message)
+        setRawResponse(error.detail)
+      } else {
+        setMessage("Não foi possível ler a foto.")
+        setRawResponse(null)
+      }
     } finally {
       setReading(false)
     }
@@ -215,9 +223,17 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
           </div>
         </fieldset>
         {message ? (
-          <p className="callout" role="status">
-            <span className="badge">Nota</span> {message}
-          </p>
+          <div className="callout" role="status">
+            <p>
+              <span className="badge">Nota</span> {message}
+            </p>
+            {rawResponse ? (
+              <details className="raw-response">
+                <summary>Ver a resposta bruta</summary>
+                <pre>{rawResponse}</pre>
+              </details>
+            ) : null}
+          </div>
         ) : null}
         {report ? (
           <div className="confirm" role="region" aria-live="polite" aria-labelledby="resultado-visao">
