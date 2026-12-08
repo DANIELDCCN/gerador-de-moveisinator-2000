@@ -164,6 +164,16 @@ export function generateProject(
       `O tampo fica por cima das laterais e sobra ${formatMm(derived.topOverhangMm)} na frente e em cada lateral.`,
     )
   }
+  if (derived.topRailHeightMm > 0 || derived.bottomRailHeightMm > 0) {
+    constructionBits.push(
+      `Há travessa de cima de ${formatMm(derived.topRailHeightMm)} e travessa de baixo de ${formatMm(derived.bottomRailHeightMm)}. As alturas são independentes. Não é moldura.`,
+    )
+  }
+  if (derived.edgeStileMm > 0 || derived.centerStileMm > 0) {
+    constructionBits.push(
+      `Há montante de ${formatMm(derived.edgeStileMm)} em cada ponta e de ${formatMm(derived.centerStileMm)} no centro. A largura é estimativa da grade. Não é moldura.`,
+    )
+  }
   if (derived.hasBaseFrame || derived.hasTopFrame) {
     const where = derived.hasBaseFrame && derived.hasTopFrame ? "na base e no tampo" : derived.hasBaseFrame ? "na base" : "no tampo"
     constructionBits.push(`Há moldura reta ${where}, em peças retas de face ${formatMm(derived.frameHeightMm)}.`)

@@ -46,6 +46,10 @@ function glueMeters(input: GaveteiroInput, derived: DerivedDimensions): number {
   if (derived.feetHeightMm > 0) mm += 4 * derived.feetSectionMm
   if (derived.hasBaseFrame) mm += input.widthMm + 2 * input.depthMm
   if (derived.hasTopFrame) mm += input.widthMm + 2 * input.depthMm
+  if (derived.topRailHeightMm > 0) mm += derived.innerWidthMm
+  if (derived.bottomRailHeightMm > 0) mm += derived.innerWidthMm
+  if (derived.edgeStileMm > 0) mm += 2 * derived.drawerZoneHeightMm
+  if (derived.centerStileMm > 0) mm += derived.drawerZoneHeightMm
   mm += derived.totalDrawerCount * 4 * derived.boxHeightMm
   for (const face of derived.facade) {
     mm += 2 * (face.boxInnerWidthMm + derived.boxInnerDepthMm)
@@ -137,6 +141,11 @@ export function buildBom(
     frameRuns *
     (screwsAlong(input.widthMm, config.screwSpacingMm, config.minScrewsPerJoint) +
       2 * screwsAlong(input.depthMm, config.screwSpacingMm, config.minScrewsPerJoint))
+  const faceScrews =
+    (derived.topRailHeightMm > 0 ? screwsAlong(derived.innerWidthMm, config.screwSpacingMm, config.minScrewsPerJoint) : 0) +
+    (derived.bottomRailHeightMm > 0 ? screwsAlong(derived.innerWidthMm, config.screwSpacingMm, config.minScrewsPerJoint) : 0) +
+    (derived.edgeStileMm > 0 ? 2 * screwsAlong(derived.drawerZoneHeightMm, config.screwSpacingMm, config.minScrewsPerJoint) : 0) +
+    (derived.centerStileMm > 0 ? screwsAlong(derived.drawerZoneHeightMm, config.screwSpacingMm, config.minScrewsPerJoint) : 0)
   let jointScrews = 0
   for (const part of parts) {
     for (const seam of part.joint?.ownedSeamMm ?? []) {
@@ -147,7 +156,7 @@ export function buildBom(
     derived.dividerSpans.length *
     2 *
     screwsAlong(derived.sideDepthMm, config.screwSpacingMm, config.minScrewsPerJoint)
-  const structuralScrews = carcassScrews + plinthScrews + dividerScrews + feetScrews + frameScrews + jointScrews
+  const structuralScrews = carcassScrews + plinthScrews + dividerScrews + feetScrews + frameScrews + faceScrews + jointScrews
   if (structuralScrews > 0) {
     lines.push({
       id: "carcass-screws",

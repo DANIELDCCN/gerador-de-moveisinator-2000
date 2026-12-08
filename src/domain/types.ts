@@ -11,6 +11,8 @@ export type PartRole =
   | "plinth-side"
   | "foot"
   | "frame"
+  | "rail"
+  | "stile"
   | "drawer-front"
   | "drawer-side"
   | "drawer-box-front"
@@ -79,6 +81,13 @@ export interface GaveteiroInput {
   topOverhangMm: number
   frame: FrameKind
   frameHeightMm: number
+  /** 0 não coloca a peça. A de cima e a de baixo são independentes. Não é moldura. */
+  topRailHeightMm: number
+  bottomRailHeightMm: number
+  /** Largura da face de cada montante da ponta. 0 não coloca. */
+  edgeStileMm: number
+  /** Largura da face do montante do centro. 0 não coloca. Não substitui a divisória. */
+  centerStileMm: number
   materials: PartMaterials
 }
 
@@ -126,6 +135,17 @@ export interface DerivedDimensions {
   hasBaseFrame: boolean
   hasTopFrame: boolean
   frameHeightMm: number
+  topRailHeightMm: number
+  bottomRailHeightMm: number
+  edgeStileMm: number
+  centerStileMm: number
+  /** Quanto o montante da ponta entra no vão, além da lateral. */
+  leftOpeningInsetMm: number
+  rightOpeningInsetMm: number
+  /** Quanto o montante do centro passa da espessura da divisória. */
+  centerOpeningExtraMm: number
+  /** Altura livre entre as travessas, de onde saem as frentes. */
+  drawerZoneHeightMm: number
   /** Índice 0 é a gaveta de cima. Altura do centro da caixa, a partir do piso. */
   slideCenterFromFloorMm: number[]
   /** De cima para baixo. Vazio não ocorre depois do cálculo. */

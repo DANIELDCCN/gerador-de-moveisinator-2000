@@ -23,10 +23,16 @@ export function facadeOf(
     gapMm: number
     fullFrontWidthMm: number
     halfFrontWidthMm: number
+    leftFrontWidthMm: number
+    rightFrontWidthMm: number
     fullBoxOuterWidthMm: number
     halfBoxOuterWidthMm: number
+    leftBoxOuterWidthMm: number
+    rightBoxOuterWidthMm: number
     fullBoxInnerWidthMm: number
     halfBoxInnerWidthMm: number
+    leftBoxInnerWidthMm: number
+    rightBoxInnerWidthMm: number
   },
 ): DrawerFace[] {
   const faces: DrawerFace[] = []
@@ -44,9 +50,21 @@ export function facadeOf(
         column,
         kind,
         bottomMm,
-        frontWidthMm: half ? metrics.halfFrontWidthMm : metrics.fullFrontWidthMm,
-        boxOuterWidthMm: half ? metrics.halfBoxOuterWidthMm : metrics.fullBoxOuterWidthMm,
-        boxInnerWidthMm: half ? metrics.halfBoxInnerWidthMm : metrics.fullBoxInnerWidthMm,
+        frontWidthMm: half
+          ? column === 0
+            ? metrics.leftFrontWidthMm
+            : metrics.rightFrontWidthMm
+          : metrics.fullFrontWidthMm,
+        boxOuterWidthMm: half
+          ? column === 0
+            ? metrics.leftBoxOuterWidthMm
+            : metrics.rightBoxOuterWidthMm
+          : metrics.fullBoxOuterWidthMm,
+        boxInnerWidthMm: half
+          ? column === 0
+            ? metrics.leftBoxInnerWidthMm
+            : metrics.rightBoxInnerWidthMm
+          : metrics.fullBoxInnerWidthMm,
         label: `${rowFromTop} de cima`,
         columnLabel: half ? (column === 0 ? "metade esquerda" : "metade direita") : "largura toda",
       })
@@ -87,6 +105,18 @@ export function dividerSpansOf(
       bottomMm: metrics.openingBottomMm + fromBottom * (metrics.frontHeightMm + metrics.gapMm),
     }
   })
+}
+
+/** Borda esquerda da frente, a partir da face externa da lateral. */
+export function frontLeftMm(
+  input: { thicknessMm: number; drawerGapMm: number },
+  derived: { halfColumnInnerWidthMm: number; leftOpeningInsetMm: number; centerOpeningExtraMm: number },
+  face: { kind: DrawerRowKind; column: 0 | 1 },
+): number {
+  const gap = input.drawerGapMm
+  const thickness = input.thicknessMm
+  if (face.kind === "cheia" || face.column === 0) return thickness + derived.leftOpeningInsetMm + gap
+  return thickness + derived.halfColumnInnerWidthMm + thickness + derived.centerOpeningExtraMm / 2 + gap
 }
 
 export function describeRows(rows: readonly DrawerRowKind[]): string {

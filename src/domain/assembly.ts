@@ -110,6 +110,22 @@ export function buildSteps(
     })
   }
 
+  if (derived.topRailHeightMm > 0 || derived.bottomRailHeightMm > 0 || derived.edgeStileMm > 0 || derived.centerStileMm > 0) {
+    const pieces = [
+      ...(derived.topRailHeightMm > 0 ? ["TC"] : []),
+      ...(derived.bottomRailHeightMm > 0 ? ["TB"] : []),
+      ...(derived.edgeStileMm > 0 ? ["ME", "MD"] : []),
+      ...(derived.centerStileMm > 0 ? ["MC"] : []),
+    ]
+    steps.push({
+      id: "face-frame",
+      title: "Pregar travessas e montantes na frente",
+      body: `Estas peças ficam na face da frente. Não são moldura. A travessa de cima mede ${formatMm(derived.topRailHeightMm)} de altura e a de baixo mede ${formatMm(derived.bottomRailHeightMm)}. As duas não precisam ser iguais. Cada montante da ponta tem ${formatMm(derived.edgeStileMm)} de largura na face. O do centro tem ${formatMm(derived.centerStileMm)}. Se a divisória existe, o montante do centro vai na frente dela e não a substitui.`,
+      pieces,
+      hardware: [`Parafuso ${config.carcassScrewLabel}`, "Cola PVA"],
+    })
+  }
+
   steps.push({
     id: "back",
     title: "Fechar com o painel traseiro",
