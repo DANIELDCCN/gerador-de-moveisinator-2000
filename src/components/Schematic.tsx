@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react"
 import { formatMm, formatNumber } from "../domain/format"
+import { frontLeftMm } from "../domain/rows"
 import type { FurnitureProject } from "../domain/types"
 
 interface Props {
@@ -22,7 +23,14 @@ export function Schematic({ project }: Props) {
   const frontStick = derived.topSitsOnCarcass ? derived.topOverhangMm : 0
   const drawStyle = { "--draw-size": `${labelSize}px` } as CSSProperties
 
-  const fronts = derived.facade.map((face) => ({
+  const fronts: Array<{
+    column: 0 | 1
+    bottom: number
+    width: number
+    label: string
+    columnLabel: string
+    kind: "cheia" | "meia"
+  }> = derived.facade.map((face) => ({
     column: face.column,
     bottom: face.bottomMm,
     width: face.frontWidthMm,
@@ -154,6 +162,22 @@ export function Schematic({ project }: Props) {
               : `${formatMm(derived.boxOuterWidthMm)} × ${formatMm(derived.boxHeightMm)} × ${formatMm(derived.boxDepthMm)}`
           }
         />
+        <Measure
+          term="Travessas"
+          value={
+            derived.topRailHeightMm > 0 || derived.bottomRailHeightMm > 0
+              ? `Cima ${formatMm(derived.topRailHeightMm)}. Baixo ${formatMm(derived.bottomRailHeightMm)}. Alturas separadas. Não é moldura.`
+              : "Sem travessa."
+          }
+        />
+        <Measure
+          term="Montantes"
+          value={
+            derived.edgeStileMm > 0 || derived.centerStileMm > 0
+              ? `Ponta ${formatMm(derived.edgeStileMm)} cada. Centro ${formatMm(derived.centerStileMm)}. Não é moldura.`
+              : "Sem montante na frente."
+          }
+        />
         <Measure term="Folga atrás" value={formatMm(derived.rearClearanceMm)} />
         <Measure
           term="Pés"
@@ -214,6 +238,110 @@ function DrawingFrame({ width, height, x, y, stroke }: { width: number; height: 
   return <rect x={x} y={y} width={width} height={height} className="draw-outer" fill="none" stroke="#161616" strokeWidth={stroke} />
 }
 
+function FaceRails({
+  project,
+  x,
+  y,
+  thickness,
+}: {
+  project: FurnitureProject
+  x: number
+  y: (fromFloor: number, size?: number) => number
+  thickness: number
+}) {
+  const { input, derived } = project
+  const openingBottom = derived.feetHeightMm + derived.plinthHeightMm + thickness
+  const zoneBottom = openingBottom + derived.bottomRailHeightMm
+  const railLabel = (text: string, px: number, py: number, size: number) => (
+    <text x={px} y={py} textAnchor="middle" dominantBaseline="middle" className="draw-face" fontSize={size}>
+      {text}
+    </text>
+  )
+  return (
+    <g>
+      {derived.bottomRailHeightMm > 0 ? (
+        <g>
+          <rect
+            x={x + thickness}
+            y={y(openingBottom, derived.bottomRailHeightMm)}
+            width={derived.innerWidthMm}
+            height={derived.bottomRailHeightMm}
+            fill="url(#front-horiz)"
+          />
+          {railLabel(
+            "travessa de baixo",
+            x + thickness + derived.innerWidthMm / 2,
+            y(openingBottom, derived.bottomRailHeightMm / 2),
+            Math.min(derived.bottomRailHeightMm * 0.55, 28),
+          )}
+        </g>
+      ) : null}
+      {derived.topRailHeightMm > 0 ? (
+        <g>
+          <rect
+            x={x + thickness}
+            y={y(openingBottom + derived.openingHeightMm - derived.topRailHeightMm, derived.topRailHeightMm)}
+            width={derived.innerWidthMm}
+            height={derived.topRailHeightMm}
+            fill="url(#front-horiz)"
+          />
+          {railLabel(
+            "travessa de cima",
+            x + thickness + derived.innerWidthMm / 2,
+            y(openingBottom + derived.openingHeightMm - derived.topRailHeightMm, derived.topRailHeightMm / 2),
+            Math.min(derived.topRailHeightMm * 0.45, 28),
+          )}
+        </g>
+      ) : null}
+      {derived.edgeStileMm > 0 ? (
+        <g>
+          <rect x={x} y={y(zoneBottom, derived.drawerZoneHeightMm)} width={derived.edgeStileMm} height={derived.drawerZoneHeightMm} fill="url(#front-vert)" />
+          <rect
+            x={x + input.widthMm - derived.edgeStileMm}
+            y={y(zoneBottom, derived.drawerZoneHeightMm)}
+            width={derived.edgeStileMm}
+            height={derived.drawerZoneHeightMm}
+            fill="url(#front-vert)"
+          />
+          <text
+            x={x + derived.edgeStileMm / 2}
+            y={y(zoneBottom, derived.drawerZoneHeightMm / 2)}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            className="draw-face"
+            fontSize={Math.min(derived.drawerZoneHeightMm * 0.06, derived.edgeStileMm * 0.28)}
+            transform={`rotate(-90 ${x + derived.edgeStileMm / 2} ${y(zoneBottom, derived.drawerZoneHeightMm / 2)})`}
+          >
+            montante
+          </text>
+        </g>
+      ) : null}
+      {derived.centerStileMm > 0 ? (
+        <g>
+          <rect
+            x={x + thickness + derived.halfColumnInnerWidthMm + thickness / 2 - derived.centerStileMm / 2}
+            y={y(zoneBottom, derived.drawerZoneHeightMm)}
+            width={derived.centerStileMm}
+            height={derived.drawerZoneHeightMm}
+            fill="url(#front-vert)"
+          />
+          <text
+            x={x + thickness + derived.halfColumnInnerWidthMm + thickness / 2}
+            y={y(zoneBottom, derived.drawerZoneHeightMm / 2)}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            className="draw-face"
+            fontSize={Math.min(derived.drawerZoneHeightMm * 0.08, derived.centerStileMm * 0.45)}
+            transform={`rotate(-90 ${x + thickness + derived.halfColumnInnerWidthMm + thickness / 2} ${y(zoneBottom, derived.drawerZoneHeightMm / 2)})`}
+          >
+            montante do centro
+          </text>
+        </g>
+      ) : null}
+    </g>
+  )
+}
+
 function FurnitureFront({
   project,
   padTop,
@@ -225,7 +353,7 @@ function FurnitureFront({
   padTop: number
   padX: number
   shift: number
-  fronts: Array<{ column: number; bottom: number; width: number; label: string; columnLabel: string; kind: "cheia" | "meia" }>
+  fronts: Array<{ column: 0 | 1; bottom: number; width: number; label: string; columnLabel: string; kind: "cheia" | "meia" }>
 }) {
   const { input, derived } = project
   const y = (fromFloor: number, size = 0) => padTop + input.heightMm - fromFloor - size
@@ -320,6 +448,7 @@ function FurnitureFront({
           </text>
         </g>
       ) : null}
+      <FaceRails project={project} x={x} y={y} thickness={thickness} />
       {derived.plinthHeightMm > 0 ? (
         <rect
           x={x + thickness}
@@ -356,10 +485,7 @@ function FurnitureFront({
         </g>
       ))}
       {fronts.map((front) => {
-        const left =
-          front.kind === "meia"
-            ? x + thickness + front.column * (derived.halfColumnInnerWidthMm + thickness) + input.drawerGapMm
-            : x + thickness + input.drawerGapMm
+        const left = x + frontLeftMm(input, derived, front)
         const center = left + front.width / 2
         const top = y(front.bottom, derived.frontHeightMm)
         return (

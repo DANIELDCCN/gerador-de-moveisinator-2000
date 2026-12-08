@@ -17,6 +17,10 @@ export const PHOTO_FIELDS = [
   "topOverhangMm",
   "frame",
   "frameHeightMm",
+  "topRailHeightMm",
+  "bottomRailHeightMm",
+  "edgeStileMm",
+  "centerStileMm",
   "plinthEnabled",
 ] as const
 export type PhotoField = (typeof PHOTO_FIELDS)[number]
@@ -110,6 +114,10 @@ const FIELD_LABEL: Record<PhotoField, string> = {
   topOverhangMm: "Sobra do tampo",
   frame: "Moldura",
   frameHeightMm: "Altura da moldura",
+  topRailHeightMm: "Travessa de cima",
+  bottomRailHeightMm: "Travessa de baixo",
+  edgeStileMm: "Montante da ponta",
+  centerStileMm: "Montante do centro",
   plinthEnabled: "Roda-pé",
 }
 

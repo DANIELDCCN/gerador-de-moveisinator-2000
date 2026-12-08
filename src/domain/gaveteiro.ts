@@ -47,22 +47,37 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
     ? sideHeightMm - plinthHeightMm - input.thicknessMm
     : sideHeightMm - plinthHeightMm - 2 * input.thicknessMm
   const openingDepthMm = sideDepthMm
+  const topRailHeightMm = Math.max(0, input.topRailHeightMm)
+  const bottomRailHeightMm = Math.max(0, input.bottomRailHeightMm)
+  const edgeStileMm = Math.max(0, input.edgeStileMm)
+  const centerStileMm = Math.max(0, input.centerStileMm)
+  const drawerZoneHeightMm = openingHeightMm - topRailHeightMm - bottomRailHeightMm
   const gapCount = rowCount + 1
-  const frontHeightMm = rowCount > 0 ? (openingHeightMm - gapCount * input.drawerGapMm) / rowCount : 0
-  const fullFrontWidthMm = innerWidthMm - 2 * input.drawerGapMm
+  const frontHeightMm = rowCount > 0 ? (drawerZoneHeightMm - gapCount * input.drawerGapMm) / rowCount : 0
+  const leftOpeningInsetMm = Math.max(0, edgeStileMm - input.thicknessMm)
+  const rightOpeningInsetMm = leftOpeningInsetMm
+  const centerOpeningExtraMm = centerStileMm > 0 && columnCount === 2 ? Math.max(0, centerStileMm - input.thicknessMm) : 0
+  const centerBlockMm = centerStileMm > 0 && columnCount === 1 ? centerStileMm : 0
+  const fullFrontWidthMm = innerWidthMm - leftOpeningInsetMm - rightOpeningInsetMm - centerBlockMm - 2 * input.drawerGapMm
   const halfFrontWidthMm = halfColumnInnerWidthMm - 2 * input.drawerGapMm
-  const frontWidthMm = columnCount > 1 ? halfFrontWidthMm : fullFrontWidthMm
+  const leftFrontWidthMm = halfColumnInnerWidthMm - leftOpeningInsetMm - centerOpeningExtraMm / 2 - 2 * input.drawerGapMm
+  const rightFrontWidthMm = halfColumnInnerWidthMm - rightOpeningInsetMm - centerOpeningExtraMm / 2 - 2 * input.drawerGapMm
+  const frontWidthMm = columnCount > 1 ? leftFrontWidthMm : fullFrontWidthMm
   const maxSlideLengthMm = config.insetFrontConsumesDepth
     ? openingDepthMm - input.thicknessMm - config.drawerRearGapMm
     : openingDepthMm - config.drawerRearGapMm
   const chosen = chooseSlide(input.slideLengthMm, maxSlideLengthMm, config)
   const slideLengthMm = chosen ?? 0
-  const boxOuterWidthMm = (columnCount > 1 ? halfColumnInnerWidthMm : innerWidthMm) - 2 * input.slideClearancePerSideMm
-  const boxInnerWidthMm = boxOuterWidthMm - 2 * input.thicknessMm
   const halfBoxOuterWidthMm = halfColumnInnerWidthMm - 2 * input.slideClearancePerSideMm
   const halfBoxInnerWidthMm = halfBoxOuterWidthMm - 2 * input.thicknessMm
-  const fullBoxOuterWidthMm = innerWidthMm - 2 * input.slideClearancePerSideMm
+  const leftBoxOuterWidthMm = halfColumnInnerWidthMm - leftOpeningInsetMm - centerOpeningExtraMm / 2 - 2 * input.slideClearancePerSideMm
+  const rightBoxOuterWidthMm = halfColumnInnerWidthMm - rightOpeningInsetMm - centerOpeningExtraMm / 2 - 2 * input.slideClearancePerSideMm
+  const fullBoxOuterWidthMm = innerWidthMm - leftOpeningInsetMm - rightOpeningInsetMm - centerBlockMm - 2 * input.slideClearancePerSideMm
   const fullBoxInnerWidthMm = fullBoxOuterWidthMm - 2 * input.thicknessMm
+  const leftBoxInnerWidthMm = leftBoxOuterWidthMm - 2 * input.thicknessMm
+  const rightBoxInnerWidthMm = rightBoxOuterWidthMm - 2 * input.thicknessMm
+  const boxOuterWidthMm = columnCount > 1 ? leftBoxOuterWidthMm : fullBoxOuterWidthMm
+  const boxInnerWidthMm = boxOuterWidthMm - 2 * input.thicknessMm
   const boxHeightMm = frontHeightMm - config.drawerBoxHeightReductionMm
   const boxDepthMm = slideLengthMm
   const boxInnerDepthMm = boxDepthMm - 2 * input.thicknessMm
@@ -81,9 +96,10 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
   const frameHeightMm = hasBaseFrame || hasTopFrame ? input.frameHeightMm : 0
 
   const openingBottom = feetHeightMm + plinthHeightMm + input.thicknessMm
+  const drawerZoneBottom = openingBottom + bottomRailHeightMm
   const centersFromBottom: number[] = []
   for (let index = 0; index < rowCount; index += 1) {
-    const frontBottom = openingBottom + input.drawerGapMm + index * (frontHeightMm + input.drawerGapMm)
+    const frontBottom = drawerZoneBottom + input.drawerGapMm + index * (frontHeightMm + input.drawerGapMm)
     const boxBottom = frontBottom + (frontHeightMm - boxHeightMm) / 2
     centersFromBottom.push(boxBottom + boxHeightMm / 2)
   }
@@ -136,16 +152,27 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
       `Faixas de cima para baixo: ${drawerRows.map((row) => (row === "cheia" ? "largura toda" : "duas metades")).join(", ")}. ${describeRows(drawerRows)} A divisória só cobre as faixas de duas metades.`,
     )
   }
+  if (topRailHeightMm > 0 || bottomRailHeightMm > 0 || edgeStileMm > 0 || centerStileMm > 0) {
+    calculations.push(
+      `Travessa de cima ${formatMm(topRailHeightMm)}. Travessa de baixo ${formatMm(bottomRailHeightMm)}. As duas alturas são independentes e não são moldura. Montante da ponta ${formatMm(edgeStileMm)} cada. Montante do centro ${formatMm(centerStileMm)}. A largura do montante é estimativa da fatia da grade, não medida de trena.`,
+    )
+  }
   const facade = facadeOf(drawerRows, {
-    openingBottomMm: openingBottom,
+    openingBottomMm: drawerZoneBottom,
     frontHeightMm,
     gapMm: input.drawerGapMm,
     fullFrontWidthMm,
     halfFrontWidthMm,
+    leftFrontWidthMm,
+    rightFrontWidthMm,
     fullBoxOuterWidthMm,
     halfBoxOuterWidthMm,
+    leftBoxOuterWidthMm,
+    rightBoxOuterWidthMm,
     fullBoxInnerWidthMm,
     halfBoxInnerWidthMm,
+    leftBoxInnerWidthMm,
+    rightBoxInnerWidthMm,
   })
   const dividerSpans = dividerSpansOf(drawerRows, {
     openingBottomMm: openingBottom,
@@ -188,6 +215,14 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
     hasBaseFrame,
     hasTopFrame,
     frameHeightMm,
+    topRailHeightMm,
+    bottomRailHeightMm,
+    edgeStileMm,
+    centerStileMm,
+    leftOpeningInsetMm,
+    rightOpeningInsetMm,
+    centerOpeningExtraMm,
+    drawerZoneHeightMm,
     slideCenterFromFloorMm: centersFromBottom.reverse(),
     drawerRows,
     mixedRows,
@@ -274,6 +309,21 @@ export function validateInput(input: GaveteiroInput, config: CarpentryConfig = C
   } else if (input.frame !== "nenhuma") {
     pushRange(errors, "frameHeightMm", "A altura da moldura", input.frameHeightMm, config.minPartMm, config.maxFrameMm)
   }
+  for (const [field, label, value] of [
+    ["topRailHeightMm", "A travessa de cima", input.topRailHeightMm],
+    ["bottomRailHeightMm", "A travessa de baixo", input.bottomRailHeightMm],
+    ["edgeStileMm", "O montante da ponta", input.edgeStileMm],
+    ["centerStileMm", "O montante do centro", input.centerStileMm],
+  ] as const) {
+    if (value < 0 || value > config.maxHeightMm) {
+      errors.push({ field, message: `${label} precisa ser 0 ou um número até ${formatMm(config.maxHeightMm)}.` })
+    } else if (value > 0 && value < config.minPartMm) {
+      errors.push({
+        field,
+        message: `${label} fica com ${formatMm(value)}. O mínimo de uma peça é ${formatMm(config.minPartMm)}. Use 0 para não colocar.`,
+      })
+    }
+  }
   const materialFields: Array<[string, string, string | undefined]> = [
     ["materialCarcass", "O material do corpo", input.materials?.carcass],
     ["materialBack", "O material do fundo", input.materials?.back],
@@ -347,10 +397,18 @@ export function validateInput(input: GaveteiroInput, config: CarpentryConfig = C
       message: `Com ${input.drawerCount} gavetas por coluna, a frente ficaria com ${formatMm(derived.frontHeightMm)}. O mínimo é ${formatMm(config.minDrawerFrontHeightMm)}. Aumente a altura, reduza as gavetas ou reduza o roda-pé.`,
     })
   }
-  if (derived.frontWidthMm < config.minPartMm) {
+  const narrowFront = derived.facade.find((face) => face.frontWidthMm < config.minPartMm)
+  if (narrowFront) {
+    const fromStile = input.edgeStileMm > 0 || input.centerStileMm > 0
     errors.push({
-      field: "widthMm",
-      message: `A frente ficaria com ${formatMm(derived.frontWidthMm)} de largura. Aumente a largura da caixa.`,
+      field: fromStile ? "edgeStileMm" : "widthMm",
+      message: `A frente ficaria com ${formatMm(narrowFront.frontWidthMm)} de largura. ${fromStile ? "Diminua o montante ou aumente a largura da caixa." : "Aumente a largura da caixa."}`,
+    })
+  }
+  if (derived.drawerZoneHeightMm < config.minPartMm) {
+    errors.push({
+      field: "topRailHeightMm",
+      message: `Entre as travessas sobram ${formatMm(derived.drawerZoneHeightMm)}. Diminua a travessa ou aumente a altura da caixa.`,
     })
   }
   if (derived.boxHeightMm < config.minDrawerBoxHeightMm) {
@@ -528,6 +586,77 @@ export function buildParts(
         note: fullHeight
           ? "Reta, no centro, entre o tampo e a base. Separa as duas colunas. Sem entalhe."
           : `Reta, no centro, só na altura das faixas de duas metades (${formatMm(span.heightMm)}). Não atravessa a gaveta de largura toda. Sem entalhe.`,
+      }),
+    )
+  }
+
+  const faceNote = "Peça reta na frente do corpo. Não é moldura. Sem entalhe e sem curva."
+  if (derived.topRailHeightMm > 0) {
+    parts.push(
+      partOf({
+        id: "TC",
+        name: "Travessa de cima",
+        role: "rail",
+        aMm: derived.innerWidthMm,
+        bMm: derived.topRailHeightMm,
+        axisNote: "largura × altura",
+        thicknessMm: input.thicknessMm,
+        materialId: carcass,
+        bands: NO_BANDS,
+        note: `${faceNote} Fica no alto do vão. A altura é só desta travessa.`,
+      }),
+    )
+  }
+  if (derived.bottomRailHeightMm > 0) {
+    parts.push(
+      partOf({
+        id: "TB",
+        name: "Travessa de baixo",
+        role: "rail",
+        aMm: derived.innerWidthMm,
+        bMm: derived.bottomRailHeightMm,
+        axisNote: "largura × altura",
+        thicknessMm: input.thicknessMm,
+        materialId: carcass,
+        bands: NO_BANDS,
+        note: `${faceNote} Fica embaixo do vão. A altura não precisa ser igual à de cima.`,
+      }),
+    )
+  }
+  if (derived.edgeStileMm > 0 && derived.drawerZoneHeightMm >= config.minPartMm) {
+    for (const [id, name] of [
+      ["ME", "Montante da esquerda"],
+      ["MD", "Montante da direita"],
+    ] as const) {
+      parts.push(
+        partOf({
+          id,
+          name,
+          role: "stile",
+          aMm: derived.drawerZoneHeightMm,
+          bMm: derived.edgeStileMm,
+          axisNote: "altura × largura da face",
+          thicknessMm: input.thicknessMm,
+          materialId: carcass,
+          bands: NO_BANDS,
+          note: `${faceNote} A largura da face é a fatia estimada da grade, não a célula em milímetros.`,
+        }),
+      )
+    }
+  }
+  if (derived.centerStileMm > 0 && derived.drawerZoneHeightMm >= config.minPartMm) {
+    parts.push(
+      partOf({
+        id: "MC",
+        name: "Montante do centro",
+        role: "stile",
+        aMm: derived.drawerZoneHeightMm,
+        bMm: derived.centerStileMm,
+        axisNote: "altura × largura da face",
+        thicknessMm: input.thicknessMm,
+        materialId: carcass,
+        bands: NO_BANDS,
+        note: `${faceNote} Fica na frente da divisória quando ela existe. Não substitui a divisória e não é moldura.`,
       }),
     )
   }

@@ -128,9 +128,9 @@ export function PhotoPanel({ form, photoFields, resetSignal, onApply, onUndo }: 
           típico. A lista diz a origem de cada número. A grade preenchida acerta gavetas, colunas, pés, roda-pé e
           sobra do tampo. Base sem pé liga o roda-pé. Pé e base juntos deixam os pés ligados e o roda-pé desligado.
           Moldura só entra se a grade mostrar uma moldura que este gaveteiro já constrói. Cada faixa de gaveta
-          pode ser a largura toda ou duas metades iguais, e isso entra no corte. Porta, nicho, rodízio, montante,
-          travessa e gaveta que não seja largura toda nem duas metades ficam só no aviso. O que você alterar depois
-          fica, até analisar outra foto. Desfazer devolve o formulário anterior.
+          pode ser a largura toda ou duas metades iguais. Travessa de cima e travessa de baixo entram com alturas
+          separadas. Montante entra na ponta ou no centro. Porta, nicho, rodízio e o que não cabe nisso ficam só no
+          aviso. O que você alterar depois fica, até analisar outra foto. Desfazer devolve o formulário anterior.
         </p>
         <fieldset>
           <legend>Tamanho da célula da grade</legend>

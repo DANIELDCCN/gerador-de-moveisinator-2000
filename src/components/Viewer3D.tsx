@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { frontLeftMm } from "../domain/rows"
 import {
   AmbientLight,
   BoxGeometry,
@@ -185,6 +186,12 @@ export function Viewer3D({ project }: { project: FurnitureProject }) {
         {project.derived.feetHeightMm > 0 ? <Swatch pattern="vert" label="Pés: grade, texto pé no desenho" /> : null}
         {project.derived.frameHeightMm > 0 ? <Swatch pattern="plain" label="Moldura: contorno tracejado no desenho, peça reta" /> : null}
         {project.derived.dividerSpans.length > 0 ? <Swatch pattern="cross" label="Divisória: linhas cruzadas" /> : null}
+        {project.derived.topRailHeightMm > 0 || project.derived.bottomRailHeightMm > 0 ? (
+          <Swatch pattern="horiz" label="Travessa: listras horizontais, alturas separadas, não é moldura" />
+        ) : null}
+        {project.derived.edgeStileMm > 0 || project.derived.centerStileMm > 0 ? (
+          <Swatch pattern="vert" label="Montante: listras verticais, na ponta ou no centro" />
+        ) : null}
         <Swatch pattern="dots" label="Painel traseiro e fundos: pontos" />
         <Swatch pattern="diag" label="Frente da gaveta: diagonal" />
         <Swatch pattern="horiz" label="Caixa da gaveta: listras horizontais" />
@@ -332,6 +339,43 @@ function buildPieces(project: FurnitureProject, root: Group): Piece[] {
     )
   }
 
+  const openingBottom = feet + plinth + thickness
+  if (derived.bottomRailHeightMm > 0) {
+    add(
+      [inner, derived.bottomRailHeightMm, thickness],
+      [thickness + inner / 2, openingBottom + derived.bottomRailHeightMm / 2, thickness / 2],
+      [0, 10, -30],
+      "horiz",
+    )
+  }
+  if (derived.topRailHeightMm > 0) {
+    add(
+      [inner, derived.topRailHeightMm, thickness],
+      [thickness + inner / 2, openingBottom + derived.openingHeightMm - derived.topRailHeightMm / 2, thickness / 2],
+      [0, 20, -30],
+      "horiz",
+    )
+  }
+  const zoneBottom = openingBottom + derived.bottomRailHeightMm
+  const zoneMid = zoneBottom + derived.drawerZoneHeightMm / 2
+  if (derived.edgeStileMm > 0) {
+    add([derived.edgeStileMm, derived.drawerZoneHeightMm, thickness], [derived.edgeStileMm / 2, zoneMid, thickness / 2], [-20, 0, -40], "vert")
+    add(
+      [derived.edgeStileMm, derived.drawerZoneHeightMm, thickness],
+      [width - derived.edgeStileMm / 2, zoneMid, thickness / 2],
+      [20, 0, -40],
+      "vert",
+    )
+  }
+  if (derived.centerStileMm > 0) {
+    add(
+      [derived.centerStileMm, derived.drawerZoneHeightMm, thickness],
+      [thickness + derived.halfColumnInnerWidthMm + thickness / 2, zoneMid, thickness / 2],
+      [0, 15, -35],
+      "vert",
+    )
+  }
+
   for (const span of derived.dividerSpans) {
     add(
       [thickness, span.heightMm, sideDepth],
@@ -342,17 +386,16 @@ function buildPieces(project: FurnitureProject, root: Group): Piece[] {
   }
 
   for (const face of derived.facade) {
-    const columnLeft =
-      face.kind === "meia" ? thickness + face.column * (derived.halfColumnInnerWidthMm + thickness) : thickness
+    const frontLeft = frontLeftMm(input, derived, face)
     const xShift = face.kind === "cheia" ? 0 : face.column === 0 ? -80 : 80
     const center = derived.slideCenterFromFloorMm[face.rowFromTop - 1] ?? 0
     const boxBottom = center - derived.boxHeightMm / 2
     const frontBottom = boxBottom - (derived.frontHeightMm - derived.boxHeightMm) / 2
     const forward = -80 * face.rowFromTop
-    const x0 = columnLeft + input.slideClearancePerSideMm
+    const x0 = frontLeft - input.drawerGapMm + input.slideClearancePerSideMm
     add(
       [face.frontWidthMm, derived.frontHeightMm, thickness],
-      [columnLeft + input.drawerGapMm + face.frontWidthMm / 2, frontBottom + derived.frontHeightMm / 2, thickness / 2],
+      [frontLeft + face.frontWidthMm / 2, frontBottom + derived.frontHeightMm / 2, thickness / 2],
       [xShift, 0, forward - 50],
       "diag",
     )

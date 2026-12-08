@@ -225,6 +225,47 @@ export function ProjectForm({ form, errors, slideHint, photoFields, photoNotes, 
         </div>
       </fieldset>
 
+      <NumberField
+        id="topRailHeightMm"
+        label="Travessa de cima"
+        value={form.topRailHeightMm}
+        suffix="mm"
+        hint="0 não coloca a peça. A altura é só desta travessa, independente da de baixo. Não é moldura."
+        error={message("topRailHeightMm")}
+        fromPhoto={fromPhoto("topRailHeightMm")}
+        onChange={(topRailHeightMm) => onChange({ topRailHeightMm })}
+      />
+      <NumberField
+        id="bottomRailHeightMm"
+        label="Travessa de baixo"
+        value={form.bottomRailHeightMm}
+        suffix="mm"
+        hint="0 não coloca a peça. Pode ser mais baixa ou mais alta que a de cima. Não é moldura."
+        error={message("bottomRailHeightMm")}
+        fromPhoto={fromPhoto("bottomRailHeightMm")}
+        onChange={(bottomRailHeightMm) => onChange({ bottomRailHeightMm })}
+      />
+      <NumberField
+        id="edgeStileMm"
+        label="Montante da ponta"
+        value={form.edgeStileMm}
+        suffix="mm"
+        hint="Largura da face de cada ponta, esquerda e direita. 0 não coloca. A célula da foto não é essa medida."
+        error={message("edgeStileMm")}
+        fromPhoto={fromPhoto("edgeStileMm")}
+        onChange={(edgeStileMm) => onChange({ edgeStileMm })}
+      />
+      <NumberField
+        id="centerStileMm"
+        label="Montante do centro"
+        value={form.centerStileMm}
+        suffix="mm"
+        hint="Largura da face no centro. 0 não coloca. Quando há divisória, ele fica na frente dela e não a substitui."
+        error={message("centerStileMm")}
+        fromPhoto={fromPhoto("centerStileMm")}
+        onChange={(centerStileMm) => onChange({ centerStileMm })}
+      />
+
       <div className={form.feetEnabled ? "choice is-on checkline" : "choice checkline"}>
         <label>
           <input

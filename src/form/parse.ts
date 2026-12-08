@@ -29,6 +29,10 @@ export interface FormState {
   topOverhangMm: string
   frame: string
   frameHeightMm: string
+  topRailHeightMm: string
+  bottomRailHeightMm: string
+  edgeStileMm: string
+  centerStileMm: string
   materialCarcass: string
   materialBack: string
   materialFronts: string
@@ -62,6 +66,10 @@ export function sampleForm(): FormState {
     topOverhangMm: String(SAMPLE_INPUT.topOverhangMm),
     frame: SAMPLE_INPUT.frame,
     frameHeightMm: String(SAMPLE_INPUT.frameHeightMm),
+    topRailHeightMm: "0",
+    bottomRailHeightMm: "0",
+    edgeStileMm: "0",
+    centerStileMm: "0",
     materialCarcass: SAMPLE_INPUT.materials.carcass,
     materialBack: SAMPLE_INPUT.materials.back,
     materialFronts: SAMPLE_INPUT.materials.fronts,
@@ -144,6 +152,10 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
     frame && frame !== "nenhuma"
       ? parseNumber(form.frameHeightMm, "frameHeightMm", "a altura da moldura", errors)
       : Number(form.frameHeightMm.replace(",", ".")) || CARPENTRY.defaultFrameHeightMm
+  const topRailHeightMm = parseNumber(form.topRailHeightMm, "topRailHeightMm", "a travessa de cima", errors)
+  const bottomRailHeightMm = parseNumber(form.bottomRailHeightMm, "bottomRailHeightMm", "a travessa de baixo", errors)
+  const edgeStileMm = parseNumber(form.edgeStileMm, "edgeStileMm", "o montante da ponta", errors)
+  const centerStileMm = parseNumber(form.centerStileMm, "centerStileMm", "o montante do centro", errors)
   const materialCarcass = parseMaterial(form.materialCarcass, "materialCarcass", "o material do corpo", errors)
   const materialBack = parseMaterial(form.materialBack, "materialBack", "o material do fundo", errors)
   const materialFronts = parseMaterial(form.materialFronts, "materialFronts", "o material das frentes", errors)
@@ -175,6 +187,10 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
     topOverhangMm == null ||
     frame == null ||
     frameHeightMm == null ||
+    topRailHeightMm == null ||
+    bottomRailHeightMm == null ||
+    edgeStileMm == null ||
+    centerStileMm == null ||
     materialCarcass == null ||
     materialBack == null ||
     materialFronts == null ||
@@ -219,6 +235,10 @@ export function parseForm(form: FormState): { input: GaveteiroInput | null; erro
       topOverhangMm,
       frame,
       frameHeightMm,
+      topRailHeightMm,
+      bottomRailHeightMm,
+      edgeStileMm,
+      centerStileMm,
       materials,
     },
     errors,

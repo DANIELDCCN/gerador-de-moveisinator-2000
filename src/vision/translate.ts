@@ -11,6 +11,7 @@ import {
   type PhotoChange,
   type PhotoField,
 } from "./merge"
+import { planRails, planStiles } from "./faceFrame"
 import { placeFrontRegions, type FrontRegionType, type PlacedRegion } from "./regions"
 import type { GeminiFurnitureReading } from "./types"
 
@@ -25,8 +26,6 @@ const UNSUPPORTED: Partial<Record<FrontRegionType, string>> = {
   porta: "A grade mostra porta. Este gaveteiro ainda não corta porta, então isso fica só no aviso.",
   nicho: "A grade mostra nicho. Este gaveteiro ainda não corta nicho, então isso fica só no aviso.",
   rodízio: "A grade mostra rodízio. Este gaveteiro ainda não corta rodízio, então isso fica só no aviso.",
-  montante: "A grade mostra montante. Montante ainda não entra no corte, e não vira moldura.",
-  travessa: "A grade mostra travessa. A altura da travessa ainda não entra no corte, e não vira moldura.",
 }
 
 export interface GridTranslation {
@@ -38,9 +37,10 @@ export interface GridTranslation {
 
 /**
  * A grade preenchida vira o formulário deste gaveteiro, sem modelo.
- * Cada faixa é largura toda ou duas metades iguais. Porta, nicho, rodízio,
- * montante, travessa e gaveta fora desse formato ficam no aviso e não
- * escrevem um campo pela metade.
+ * Cada faixa é largura toda ou duas metades iguais. Travessa de cima e de
+ * baixo têm alturas separadas. Montante entra na ponta ou no centro.
+ * Porta, nicho, rodízio e o que não cabe nisso ficam no aviso e não
+ * escrevem um campo pela metade. Não viram moldura.
  */
 export function translateFrontGrid(
   grid: FrontGrid,
@@ -67,6 +67,7 @@ export function translateFrontGrid(
     changes,
     warnings,
   )
+  applyFaceFrame(grid, placements, form, patch, lines, changes, warnings)
   applyFeetAndPlinth(placements, known, patch, lines, changes, warnings)
   applyOverhang(grid, placements.filter((item) => item.type === "tampo"), known, patch, lines, changes)
   lines.push({
@@ -98,6 +99,70 @@ export function applyPhotoReading(
     scaleSource: merged.scaleSource,
     structureWarnings: [...placed.warnings.map((warning) => warning.text), ...translated.warnings],
   }
+}
+
+function applyFaceFrame(
+  grid: FrontGrid,
+  placements: readonly PlacedRegion[],
+  form: Pick<FormState, PhotoField>,
+  patch: GridTranslation["patch"],
+  lines: EstimateLine[],
+  changes: PhotoChange[],
+  warnings: string[],
+): void {
+  const drawers = placements.filter((item) => item.type === "gaveta")
+  const rails = planRails(grid, placements.filter((item) => item.type === "travessa"), drawers)
+  const stiles = planStiles(grid, placements.filter((item) => item.type === "montante"), drawers)
+  if (!rails.ok) {
+    warnings.push(rails.warning)
+    lines.push({ id: "rails", label: "Travessas", text: `${rails.warning} estimativa`, applied: false })
+  } else {
+    writeFaceMm(patch, lines, changes, "topRailHeightMm", "Travessa de cima", "top-rail", form.topRailHeightMm, rails.topMm, rails.topFina)
+    writeFaceMm(
+      patch,
+      lines,
+      changes,
+      "bottomRailHeightMm",
+      "Travessa de baixo",
+      "bottom-rail",
+      form.bottomRailHeightMm,
+      rails.bottomMm,
+      rails.bottomFina,
+    )
+  }
+  if (!stiles.ok) {
+    warnings.push(stiles.warning)
+    lines.push({ id: "stiles", label: "Montantes", text: `${stiles.warning} estimativa`, applied: false })
+  } else {
+    writeFaceMm(patch, lines, changes, "edgeStileMm", "Montante da ponta", "edge-stile", form.edgeStileMm, stiles.edgeMm, false)
+    writeFaceMm(patch, lines, changes, "centerStileMm", "Montante do centro", "center-stile", form.centerStileMm, stiles.centerMm, false)
+  }
+}
+
+function writeFaceMm(
+  patch: GridTranslation["patch"],
+  lines: EstimateLine[],
+  changes: PhotoChange[],
+  field: "topRailHeightMm" | "bottomRailHeightMm" | "edgeStileMm" | "centerStileMm",
+  label: string,
+  id: string,
+  previous: string,
+  nextMm: number,
+  fina: boolean,
+): void {
+  const next = String(nextMm)
+  const thin = fina ? " A faixa é fina e não preenche a célula. O número é a fatia da célula na medida do formulário, o teto, não a espessura medida." : ""
+  const piece = nextMm === 0 ? "Não há essa peça na grade." : `${formatNumber(nextMm)} mm.${thin} Não é moldura.`
+  if (previous.trim() !== next) {
+    patch[field] = next
+    changes.push({ field, label, previous: previous.trim(), next, changed: true })
+  }
+  lines.push({
+    id,
+    label,
+    text: `${piece} estimativa. A célula da foto não é medida de trena.`,
+    applied: nextMm > 0,
+  })
 }
 
 function applyDrawerLayout(

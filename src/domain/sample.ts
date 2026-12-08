@@ -28,5 +28,9 @@ export const SAMPLE_INPUT: GaveteiroInput = {
   topOverhangMm: 0,
   frame: "nenhuma",
   frameHeightMm: CARPENTRY.defaultFrameHeightMm,
+  topRailHeightMm: 0,
+  bottomRailHeightMm: 0,
+  edgeStileMm: 0,
+  centerStileMm: 0,
   materials: DEFAULT_MATERIALS,
 }

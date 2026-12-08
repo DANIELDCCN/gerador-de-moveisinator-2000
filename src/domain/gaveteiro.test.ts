@@ -177,6 +177,32 @@ describe("faixas mistas: largura toda e duas metades", () => {
   })
 })
 
+describe("travessas e montantes", () => {
+  it("corta a de cima e a de baixo com alturas diferentes e não mexe no vão da caixa", () => {
+    const project = projectOf({
+      ...SAMPLE_INPUT,
+      topRailHeightMm: 80,
+      bottomRailHeightMm: 40,
+      edgeStileMm: 60,
+      centerStileMm: 0,
+    })
+    expect(project.derived.openingHeightMm).toBe(790)
+    expect(project.derived.drawerZoneHeightMm).toBe(670)
+    expect(project.derived.frontHeightMm).toBeCloseTo((670 - 5 * 3) / 4, 5)
+    const rails = project.parts.filter((part) => part.role === "rail")
+    expect(rails.map((part) => [part.id, part.bMm])).toEqual([
+      ["TC", 80],
+      ["TB", 40],
+    ])
+    const stiles = project.parts.filter((part) => part.role === "stile")
+    expect(stiles.map((part) => part.id)).toEqual(["ME", "MD"])
+    expect(stiles[0]?.bMm).toBe(60)
+    expect(project.parts.some((part) => part.role === "frame")).toBe(false)
+    expect(project.parts.filter((part) => part.role === "divider")).toHaveLength(0)
+    expect(findPackingProblems(project.sheets)).toEqual([])
+  })
+})
+
 describe("validação", () => {
   it("recusa corrediça maior que o vão", () => {
     const result = generateProject({ ...SAMPLE_INPUT, slideLengthMm: 550 })

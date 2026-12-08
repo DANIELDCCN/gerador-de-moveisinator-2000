@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf"
 import { formatCut, formatMetersFromMm, formatMm, formatNumber, formatPercent } from "../domain/format"
+import { frontLeftMm } from "../domain/rows"
 import type { CutGroup, CutSheet, FurnitureProject, Placement } from "../domain/types"
 
 const PAGE_W = 210
@@ -306,9 +307,48 @@ function drawFacade(pen: Pen, project: FurnitureProject): void {
     pen.doc.setFontSize(SIZE.label)
     pen.doc.text("moldura", bodyX + bodyW / 2, frameY + frameH / 2 + 1, { align: "center" })
   }
-  const gap = input.drawerGapMm * scale
   const frontH = derived.frontHeightMm * scale
   const thickness = input.thicknessMm * scale
+  const openingBottom = derived.feetHeightMm + derived.plinthHeightMm + input.thicknessMm
+  if (derived.bottomRailHeightMm > 0) {
+    const height = derived.bottomRailHeightMm * scale
+    const top = y0 + drawH - openingBottom * scale - height
+    pen.doc.rect(bodyX + thickness, top, derived.innerWidthMm * scale, height)
+    pen.doc.setFont("helvetica", "bold")
+    pen.doc.setFontSize(SIZE.label)
+    pen.doc.text("travessa de baixo", bodyX + bodyW + 2, top + height / 2, { align: "left", baseline: "middle" })
+  }
+  if (derived.topRailHeightMm > 0) {
+    const height = derived.topRailHeightMm * scale
+    const railBottom = openingBottom + derived.openingHeightMm - derived.topRailHeightMm
+    const top = y0 + drawH - railBottom * scale - height
+    pen.doc.rect(bodyX + thickness, top, derived.innerWidthMm * scale, height)
+    pen.doc.setFont("helvetica", "bold")
+    pen.doc.setFontSize(SIZE.label)
+    pen.doc.text("travessa de cima", bodyX + bodyW + 2, top + height / 2, { align: "left", baseline: "middle" })
+  }
+  if (derived.edgeStileMm > 0) {
+    const height = derived.drawerZoneHeightMm * scale
+    const zoneBottom = openingBottom + derived.bottomRailHeightMm
+    const top = y0 + drawH - zoneBottom * scale - height
+    const width = derived.edgeStileMm * scale
+    pen.doc.rect(bodyX, top, width, height)
+    pen.doc.rect(bodyX + bodyW - width, top, width, height)
+    pen.doc.setFont("helvetica", "bold")
+    pen.doc.setFontSize(SIZE.label)
+    pen.doc.text("montante", bodyX - 1, top + height / 2, { align: "right", angle: 90 })
+  }
+  if (derived.centerStileMm > 0) {
+    const height = derived.drawerZoneHeightMm * scale
+    const zoneBottom = openingBottom + derived.bottomRailHeightMm
+    const top = y0 + drawH - zoneBottom * scale - height
+    const width = derived.centerStileMm * scale
+    const center = bodyX + thickness + derived.halfColumnInnerWidthMm * scale + thickness / 2
+    pen.doc.rect(center - width / 2, top, width, height)
+    pen.doc.setFont("helvetica", "bold")
+    pen.doc.setFontSize(SIZE.label)
+    pen.doc.text("montante do centro", center, top + height / 2, { align: "center", angle: 90 })
+  }
   for (const span of derived.dividerSpans) {
     const left = bodyX + thickness + derived.halfColumnInnerWidthMm * scale
     const height = span.heightMm * scale
@@ -324,12 +364,10 @@ function drawFacade(pen: Pen, project: FurnitureProject): void {
   for (const face of derived.facade) {
     const fromBottom = derived.drawerRows.length - face.rowFromTop
     const bottom =
-      (derived.feetHeightMm + derived.plinthHeightMm + input.thicknessMm + input.drawerGapMm) * scale +
+      (derived.feetHeightMm + derived.plinthHeightMm + input.thicknessMm + derived.bottomRailHeightMm + input.drawerGapMm) * scale +
       fromBottom * (derived.frontHeightMm + input.drawerGapMm) * scale
-    const columnLeft =
-      face.kind === "meia" ? thickness + face.column * (derived.halfColumnInnerWidthMm * scale + thickness) : thickness
     const frontW = face.frontWidthMm * scale
-    const left = bodyX + columnLeft + gap
+    const left = bodyX + frontLeftMm(input, derived, face) * scale
     const top = y0 + drawH - bottom - frontH
     pen.doc.rect(left, top, frontW, frontH)
     pen.doc.setFont("helvetica", "bold")
@@ -346,7 +384,9 @@ function drawFacade(pen: Pen, project: FurnitureProject): void {
   pen.y = y0 + drawH + 6
   textBlock(
     pen,
-    derived.mixedRows
+    derived.topRailHeightMm > 0 || derived.bottomRailHeightMm > 0 || derived.edgeStileMm > 0 || derived.centerStileMm > 0
+      ? "Travessa de cima e travessa de baixo têm alturas separadas e não são moldura. Montante é a faixa vertical da ponta ou do centro."
+      : derived.mixedRows
       ? "Número sozinho é gaveta na largura toda, de cima para baixo. E é a metade esquerda. D é a metade direita. A divisória é o traço no centro, só na altura das metades."
       : input.columnCount === 2
         ? "O primeiro número é a coluna, da esquerda para a direita. O segundo é a gaveta, de cima para baixo."

@@ -43,7 +43,7 @@ export const PHOTO_FRONT_FIXTURES: readonly PhotoFrontFixture[] = [
   {
     id: "comoda-madeira-2x3",
     title: "Cômoda de madeira, 2 colunas de 3",
-    note: "Travessa mais alta sob o tampo, três montantes, seis gavetas, travessa fina acima dos pés e dois pés. A curva do pé não vira célula.",
+    note: "Travessa sob o tampo, três montantes, seis gavetas e travessa fina embaixo. As duas travessas têm alturas separadas no formulário. A fina usa a célula como teto, não como medida. Os montantes das pontas e o do centro entram na frente. Não viram moldura.",
     regions: [
       region("B2:I2", "travessa"),
       region("B3:B10", "montante"),
