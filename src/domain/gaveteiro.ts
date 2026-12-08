@@ -3,7 +3,7 @@ import { CARPENTRY } from "../config/carpentry"
 import { NO_BANDS, edgeBandLength } from "./edges"
 import { formatMm, formatNumber, materialName } from "./format"
 import { isMaterialId, materialIsSheet, materialOption, type MaterialId } from "./materials"
-import { describeRows, dividerSpansOf, drawerRowsOf, facadeOf, isUniformFull, isUniformHalf } from "./rows"
+import { describeRows, dividerSpansOf, drawerRowsOf, facadeOf, isDrawerRow, isUniformFull, isUniformHalf, rowWord } from "./rows"
 import type { CutGroup, CutPart, DerivedDimensions, EdgeBands, FieldError, FrameKind, GaveteiroInput } from "./types"
 
 function between(value: number, min: number, max: number): boolean {
@@ -25,11 +25,14 @@ const FRAME_KINDS: readonly FrameKind[] = ["nenhuma", "base", "tampo", "ambas"]
 
 export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = CARPENTRY): DerivedDimensions {
   const feetHeightMm = input.feetEnabled ? input.feetHeightMm : 0
-  const plinthActive = !input.feetEnabled && input.plinthEnabled
+  const casterCount = Math.max(0, Math.round(input.casterCount))
+  const casterHeightMm = casterCount > 0 ? Math.max(0, input.casterHeightMm) : 0
+  const plinthActive = !input.feetEnabled && casterCount === 0 && input.plinthEnabled
   const plinthHeightMm = plinthActive ? input.plinthHeightMm : 0
   const topOverhangMm = input.topOverhangMm > 0 ? input.topOverhangMm : 0
   const topSitsOnCarcass = topOverhangMm > 0
-  const sideHeightMm = input.heightMm - feetHeightMm - (topSitsOnCarcass ? input.thicknessMm : 0)
+  const baseLiftMm = feetHeightMm > 0 ? feetHeightMm : casterHeightMm
+  const sideHeightMm = input.heightMm - baseLiftMm - (topSitsOnCarcass ? input.thicknessMm : 0)
   const sideDepthMm = input.depthMm - input.backThicknessMm
   const innerWidthMm = input.widthMm - 2 * input.thicknessMm
   const drawerRows = drawerRowsOf(input)
@@ -42,7 +45,7 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
   const columnInnerWidthMm =
     dividerCount > 0 ? (innerWidthMm - dividerCount * input.thicknessMm) / columnCount : innerWidthMm
   const halfColumnInnerWidthMm = (innerWidthMm - input.thicknessMm) / 2
-  const totalDrawerCount = drawerRows.reduce((sum, row) => sum + (row === "meia" ? 2 : 1), 0)
+  const totalDrawerCount = drawerRows.reduce((sum, row) => sum + (row === "meia" ? 2 : row === "cheia" ? 1 : 0), 0)
   const openingHeightMm = topSitsOnCarcass
     ? sideHeightMm - plinthHeightMm - input.thicknessMm
     : sideHeightMm - plinthHeightMm - 2 * input.thicknessMm
@@ -95,7 +98,7 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
   const hasTopFrame = input.frame === "tampo" || input.frame === "ambas"
   const frameHeightMm = hasBaseFrame || hasTopFrame ? input.frameHeightMm : 0
 
-  const openingBottom = feetHeightMm + plinthHeightMm + input.thicknessMm
+  const openingBottom = baseLiftMm + plinthHeightMm + input.thicknessMm
   const drawerZoneBottom = openingBottom + bottomRailHeightMm
   const centersFromBottom: number[] = []
   for (let index = 0; index < rowCount; index += 1) {
@@ -149,7 +152,7 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
   }
   if (mixedRows) {
     calculations.push(
-      `Faixas de cima para baixo: ${drawerRows.map((row) => (row === "cheia" ? "largura toda" : "duas metades")).join(", ")}. ${describeRows(drawerRows)} A divisória só cobre as faixas de duas metades.`,
+      `Faixas de cima para baixo: ${drawerRows.map(rowWord).join(", ")}. ${describeRows(drawerRows)} A divisória só cobre as faixas de duas metades.`,
     )
   }
   if (topRailHeightMm > 0 || bottomRailHeightMm > 0 || edgeStileMm > 0 || centerStileMm > 0) {
@@ -207,6 +210,9 @@ export function computeDerived(input: GaveteiroInput, config: CarpentryConfig = 
     sideHeightMm,
     feetHeightMm,
     feetSectionMm: config.defaultFeetSectionMm,
+    casterCount,
+    casterHeightMm,
+    baseLiftMm,
     plinthActive,
     topOverhangMm,
     topWidthMm,
@@ -288,8 +294,8 @@ export function validateInput(input: GaveteiroInput, config: CarpentryConfig = C
     })
   }
   if (input.drawerRows.length > 0) {
-    if (input.drawerRows.some((row) => row !== "cheia" && row !== "meia")) {
-      errors.push({ field: "drawerRows", message: "Cada faixa precisa ser largura toda ou duas metades." })
+    if (input.drawerRows.some((row) => !["cheia", "meia", "nicho", "porta", "portas"].includes(row))) {
+      errors.push({ field: "drawerRows", message: "Cada faixa precisa ser largura toda, duas metades, nicho, porta ou duas portas." })
     } else if (input.drawerRows.length < config.minDrawers || input.drawerRows.length > config.maxDrawers) {
       errors.push({
         field: "drawerRows",

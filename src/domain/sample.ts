@@ -32,5 +32,7 @@ export const SAMPLE_INPUT: GaveteiroInput = {
   bottomRailHeightMm: 0,
   edgeStileMm: 0,
   centerStileMm: 0,
+  casterCount: 0,
+  casterHeightMm: 0,
   materials: DEFAULT_MATERIALS,
 }

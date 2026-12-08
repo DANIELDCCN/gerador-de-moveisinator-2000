@@ -15,6 +15,18 @@ export function isUniformFull(rows: readonly DrawerRowKind[]): boolean {
   return rows.length > 0 && rows.every((row) => row === "cheia")
 }
 
+export function isDrawerRow(row: DrawerRowKind): boolean {
+  return row === "cheia" || row === "meia"
+}
+
+export function rowWord(row: DrawerRowKind): string {
+  if (row === "cheia") return "largura toda"
+  if (row === "meia") return "duas metades"
+  if (row === "nicho") return "nicho"
+  if (row === "porta") return "porta"
+  return "duas portas"
+}
+
 export function facadeOf(
   rows: readonly DrawerRowKind[],
   metrics: {
@@ -41,9 +53,23 @@ export function facadeOf(
     const rowFromTop = index + 1
     const fromBottom = rows.length - 1 - index
     const bottomMm = metrics.openingBottomMm + metrics.gapMm + fromBottom * (metrics.frontHeightMm + metrics.gapMm)
-    const columns: Array<0 | 1> = kind === "meia" ? [0, 1] : [0]
+    const columns: Array<0 | 1> = kind === "meia" || kind === "portas" ? [0, 1] : [0]
     for (const column of columns) {
-      const half = kind === "meia"
+      const half = kind === "meia" || kind === "portas"
+      const columnLabel =
+        kind === "nicho"
+          ? "nicho"
+          : kind === "porta"
+            ? "porta"
+            : kind === "portas"
+              ? column === 0
+                ? "porta esquerda"
+                : "porta direita"
+              : half
+                ? column === 0
+                  ? "metade esquerda"
+                  : "metade direita"
+                : "largura toda"
       faces.push({
         number,
         rowFromTop,
@@ -66,7 +92,7 @@ export function facadeOf(
             : metrics.rightBoxInnerWidthMm
           : metrics.fullBoxInnerWidthMm,
         label: `${rowFromTop} de cima`,
-        columnLabel: half ? (column === 0 ? "metade esquerda" : "metade direita") : "largura toda",
+        columnLabel,
       })
       number += 1
     }
@@ -122,7 +148,11 @@ export function frontLeftMm(
 export function describeRows(rows: readonly DrawerRowKind[]): string {
   const full = rows.filter((row) => row === "cheia").length
   const half = rows.filter((row) => row === "meia").length
-  const drawers = rows.reduce((sum, row) => sum + (row === "meia" ? 2 : 1), 0)
+  const drawers = rows.reduce((sum, row) => sum + (row === "meia" ? 2 : row === "cheia" ? 1 : 0), 0)
+  const extras = rows.filter((row) => !isDrawerRow(row))
+  if (extras.length > 0) {
+    return `${drawers} ${drawers === 1 ? "gaveta" : "gavetas"} e ${extras.map(rowWord).join(", ")}.`
+  }
   if (half === 0) return `${drawers} ${drawers === 1 ? "gaveta" : "gavetas"} na largura toda.`
   if (full === 0) return `${drawers} gavetas em 2 colunas, ${rows.length} por coluna.`
   return `${drawers} gavetas em ${rows.length} faixas: ${full} na largura toda e ${half} com duas metades.`

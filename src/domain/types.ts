@@ -13,6 +13,8 @@ export type PartRole =
   | "frame"
   | "rail"
   | "stile"
+  | "door"
+  | "shelf"
   | "drawer-front"
   | "drawer-side"
   | "drawer-box-front"
@@ -22,8 +24,12 @@ export type PartRole =
 /** nenhuma, só a base, só o tampo, ou as duas. */
 export type FrameKind = "nenhuma" | "base" | "tampo" | "ambas"
 
-/** Uma faixa da frente, de cima para baixo. cheia = uma gaveta na largura toda. meia = duas metades iguais. */
-export type DrawerRowKind = "cheia" | "meia"
+/**
+ * Uma faixa da frente, de cima para baixo.
+ * cheia = uma gaveta na largura toda. meia = duas gavetas iguais.
+ * nicho = vão aberto na largura toda. porta = uma porta. portas = duas portas iguais.
+ */
+export type DrawerRowKind = "cheia" | "meia" | "nicho" | "porta" | "portas"
 
 /** Bordas que levam fita. a0/a1 ficam nas pontas da medida A; b0/b1, nas pontas da medida B. */
 export interface EdgeBands {
@@ -88,6 +94,10 @@ export interface GaveteiroInput {
   edgeStileMm: number
   /** Largura da face do montante do centro. 0 não coloca. Não substitui a divisória. */
   centerStileMm: number
+  /** 0 não coloca rodízio. A quantidade é a que a pessoa informa, ou a que a grade mostra. */
+  casterCount: number
+  /** Altura de cada rodízio. Sem modelo, sem carga e sem preço. */
+  casterHeightMm: number
   materials: PartMaterials
 }
 
@@ -125,6 +135,10 @@ export interface DerivedDimensions {
   sideHeightMm: number
   feetHeightMm: number
   feetSectionMm: number
+  casterCount: number
+  casterHeightMm: number
+  /** Altura do piso até o corpo: pés ou rodízio, nunca os dois. */
+  baseLiftMm: number
   /** O roda-pé só entra quando não há pés. */
   plinthActive: boolean
   topOverhangMm: number
